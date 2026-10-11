@@ -23,6 +23,17 @@ class LangChainService {
       throw new Error('Message is required.');
     }
 
+    if (provider === 'langgraph') {
+      const graphService = require('../langgraph/graphService');
+      return await graphService.processChat({
+        userId,
+        conversationId,
+        provider: 'openrouter',
+        model,
+        message,
+      });
+    }
+
     // 1. Get or create conversation in MySQL
     let activeConv = null;
     if (conversationId) {

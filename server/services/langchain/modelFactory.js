@@ -21,7 +21,7 @@ class ModelFactory {
         throw new Error('OpenRouter API key is not configured. Please set OPENROUTER_API_KEY in .env.');
       }
 
-      const selectedModel = model || config.providers.openrouter.defaultModel || 'nex-agi/nex-n2.5-mini:free';
+      const selectedModel = model || config.providers.openrouter.defaultModel || 'liquid/lfm-2.5-2.6b:free';
 
       return new ChatOpenAI({
         model: selectedModel,
@@ -84,8 +84,18 @@ class ModelFactory {
       });
     }
 
+    if (normProvider === 'langgraph') {
+      return this.createModel({
+        provider: 'openrouter',
+        model: model || config.providers.openrouter.defaultModel || 'liquid/lfm-2.5-2.6b:free',
+        streaming,
+        temperature,
+        maxTokens,
+      });
+    }
+
     throw new Error(
-      `Unsupported provider for LangChain execution: "${provider}". Supported: openrouter, huggingface, anthropic.`
+      `Unsupported provider for LangChain execution: "${provider}". Supported: openrouter, huggingface, anthropic, langgraph.`
     );
   }
 }
