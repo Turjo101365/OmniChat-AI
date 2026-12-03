@@ -1,3 +1,61 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.svg">
+  <img alt="OmniChat AI: One chat interface. Any model. Your documents." src="docs/brand/banner-light.svg" width="100%">
+</picture>
+
+**A full-stack multi-provider AI chatbot with LangChain.js retrieval-augmented generation.** OmniChat routes every chat through a backend gateway to OpenRouter, Hugging Face or Botpress, grounds answers in uploaded documents, and stores conversations, token usage and document chunks in MySQL — so no API key ever reaches the browser.
+
+![React: 18](https://img.shields.io/badge/React-18-1F1214?logo=react) ![Express: gateway](https://img.shields.io/badge/Express-gateway-1F1214?logo=express) ![LangChain.js: RAG](https://img.shields.io/badge/LangChain.js-RAG-1F1214?logo=langchain) ![MySQL: 8](https://img.shields.io/badge/MySQL-8-1F1214?logo=mysql) ![Docker: Compose](https://img.shields.io/badge/Docker-Compose-1F1214?logo=docker)
+
+|  |  |
+| --- | --- |
+| **Live app** | <https://omnichat-ai-zqzu.onrender.com> (free hosting: the first visit can take a minute) |
+| **Repository** | https://github.com/Turjo101365/omnichat-ai |
+
+<p align="center">
+  <img src="docs/screens/overview.webp" width="1200" alt="OmniChat AI landing page: &quot;One unified platform. Any AI model you choose.&quot;">
+</p>
+
+**Contents:** [In 30 seconds](#in-30-seconds) · [How it works](#how-it-works) · [Limitations](#limitations) · [Team](#team) · [Full technical documentation](#full-technical-documentation)
+
+## In 30 seconds
+
+- **The problem.** Chat apps tied to one vendor, keys exposed in the browser, and answers about private documents made up.
+- **What we built.** A provider abstraction layer, a LangChain.js RAG pipeline and persistent multi-user history.
+- **How we use AI.** LangChain orchestrates prompts, memory, chunking and retrieval; providers stay swappable behind one interface.
+- **Where it stands.** Runs locally with Docker Compose (MySQL + phpMyAdmin) and is deployed on Render.
+
+## How it works
+
+```mermaid
+flowchart LR
+  U["React SPA<br/>no secrets"] --> G["Express gateway"]
+  G --> P["Provider manager<br/>OpenRouter · Hugging Face · Botpress"]
+  G --> L["LangChain.js<br/>PDF → chunks → retrieval"]
+  G --> DB[("MySQL<br/>chats · tokens · chunks")]
+```
+
+## Limitations
+
+- Answer quality depends on the upstream model and API keys you configure.
+
+## Team
+
+| Name | Role | GitHub |
+| --- | --- | --- |
+| Tanmoy Chowdhury Turjo | Full-stack architecture, AI integrations, RAG | [@Turjo101365](https://github.com/Turjo101365) |
+
+## Licence
+
+No licence file has been added yet; all rights reserved by the authors until one is.
+
+## Full technical documentation
+
+The complete original write-up — architecture, API reference, configuration and design notes — is kept below unchanged.
+
+<details>
+<summary><b>Open the full documentation</b></summary>
+
 # OmniChat AI — Full-Stack Multi-Provider AI Chatbot & LangChain RAG Orchestrator
 
 [![Node.js](https://img.shields.io/badge/Node.js-v24-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -731,3 +789,8 @@ This repository was constructed and versioned using a sequential feature-branch 
 
 This project is licensed under the MIT License. Feel free to fork, customize, and extend for your own applications.
 
+</details>
+
+---
+
+<p align="center"><sub>Part of <a href="https://github.com/Turjo101365">Tanmoy Chowdhury Turjo</a>’s portfolio · <a href="https://turjo-portfolio.onrender.com">turjo-portfolio.onrender.com</a></sub></p>
