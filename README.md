@@ -16,7 +16,7 @@
   <img src="docs/screens/overview.webp" width="1200" alt="OmniChat AI landing page: &quot;One unified platform. Any AI model you choose.&quot;">
 </p>
 
-**Contents:** [In 30 seconds](#in-30-seconds) · [How it works](#how-it-works) · [Limitations](#limitations) · [Team](#team) · [Full technical documentation](#full-technical-documentation)
+**Contents:** [In 30 seconds](#in-30-seconds) · [How it works](#how-it-works) · [Screenshots](#screenshots) · [Limitations](#limitations) · [Team](#team) · [Full technical documentation](#full-technical-documentation)
 
 ## In 30 seconds
 
@@ -34,6 +34,15 @@ flowchart LR
   G --> L["LangChain.js<br/>PDF → chunks → retrieval"]
   G --> DB[("MySQL<br/>chats · tokens · chunks")]
 ```
+
+## Screenshots
+
+Every page, one picture each. Captured from a local run of the front end; no provider keys were configured, so no replies are shown.
+
+<table>
+<tr><td width="50%" valign="top"><img src="docs/screens/pages/home.webp" alt="Landing"><br><sub><b>Landing</b></sub></td><td width="50%" valign="top"><img src="docs/screens/pages/features.webp" alt="Features"><br><sub><b>Features</b></sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/screens/pages/more.webp" alt="Providers &amp; RAG"><br><sub><b>Providers &amp; RAG</b></sub></td><td width="50%" valign="top"><img src="docs/screens/pages/chat.webp" alt="Chat workspace"><br><sub><b>Chat workspace</b></sub></td></tr>
+</table>
 
 ## Limitations
 
