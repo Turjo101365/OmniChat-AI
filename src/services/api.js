@@ -2,9 +2,29 @@ import axios from 'axios';
 
 export const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
-/** Headers every request carries (the sign-in token is added here). */
+const TOKEN_KEY = 'omnichat.session';
+
+export function getSessionToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setSessionToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage blocked: the session lasts until the tab closes */
+  }
+}
+
+/** Headers every request carries: the session token. */
 export function authHeaders() {
-  return {};
+  const token = getSessionToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 const api = axios.create({
@@ -61,6 +81,12 @@ async function readEventStream(res, onEvent) {
 export const apiService = {
   // System Health
   getHealth: () => api.get('/health'),
+
+  // Accounts
+  startGuest: () => api.post('/auth/guest'),
+  getMe: () => api.get('/auth/me'),
+  login: ({ email, password }) => api.post('/auth/login', { email, password }),
+  register: ({ name, email, password }) => api.post('/auth/register', { name, email, password }),
 
   // Providers & Models
   getProviders: () => api.get('/providers'),

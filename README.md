@@ -88,6 +88,7 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 - **Grounded prompt:** if the answer is not in the documents, the model is told to say "I could not find the answer to that in the uploaded documents."
 - **LangGraph flow:** classifier, retriever, generator and refiner, with inspectable state per thread.
 - **History:** conversations and messages saved in MySQL, with search and rename.
+- **Accounts and privacy:** every visitor starts in a private guest session; creating an account keeps its chats and documents. Each user sees only their own conversations and documents, and someone else's id answers 404.
 - **Streaming:** LangChain chat with a streaming endpoint.
 - **Tracing:** optional LangSmith runs and status.
 - **Agent skill:** `cited-doc-qa` brings the document answering to Claude Code, Codex and Cursor, with a check that every citation and quote matches the file.
@@ -97,6 +98,7 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 | Method and path | Purpose |
 |---|---|
 | `GET /api/health` | Health and database status |
+| `POST /api/auth/guest`, `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` | Guest session, account, sign-in; every other user route needs `Authorization: Bearer <token>` |
 | `POST /api/chat`, `/api/chat/huggingface`, `/openrouter`, `/botpress` | Direct chat through the provider gateway |
 | `GET /api/providers`, `GET /api/providers/{provider}/models` | Providers and their models |
 | `GET/POST /api/conversations`, `GET/PATCH/DELETE /api/conversations/{id}`, `GET /api/conversations/search` | Conversation history |
@@ -250,7 +252,7 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 
 | Check | Command | Result |
 |---|---|---|
-| Server tests | `cd server && npm test` | 25 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download |
+| Server tests | `cd server && npm test` | 33 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations |
 | Server syntax | `node --check` on every file in `server/` | No errors |
 | Frontend build | `npm ci && npm run build` | Pass: 465 kB JavaScript (148 kB gzipped), redesigned interface |
 | Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 18 passed |
@@ -304,6 +306,10 @@ Settings come from `.env`; see `.env.example`.
 | `OCR_ENABLED`, `OCR_LANGS` | `true`, `eng` | OCR for scanned PDFs and images; `eng+ben` adds Bangla |
 | `OCR_MIN_CHARS`, `OCR_MAX_PAGES` | `25`, `30` | A PDF page with less text than this is OCRed; at most this many pages per upload |
 | `CLIENT_URL` | `http://localhost:5173` | Allowed origin |
+| `JWT_SECRET` | none | Signs sign-in tokens. Set a long random value in production; without it the server makes one at start, so everyone is signed out on restart |
+| `JWT_EXPIRES_IN`, `AUTH_RATE_LIMIT` | `30d`, `30` | Token lifetime; sign-in requests per 15 minutes per IP |
+| `AUTH_REQUIRED` | `true` | `false` restores single-user mode: requests without a token act as the demo user |
+| `TRUST_PROXY` | `1` | Proxy hops in front of the app, so rate limits see the visitor's IP |
 
 ## Reliability
 
@@ -329,6 +335,7 @@ Settings come from `.env`; see `.env.example`.
 
 - Provider keys live only in backend environment variables; nothing secret reaches the browser or the database.
 - Uploaded documents and chats are stored in your own MySQL database.
+- Each visitor has their own account (a guest one at first): conversations, documents and files are checked against the signed-in user on every request. Passwords are stored as bcrypt hashes.
 - Questions and retrieved chunks are sent to the chosen provider, and to LangSmith only if tracing is on.
 - The `cited-doc-qa` skill makes no network calls; it reads only the files you name and writes only a `.docqa/` folder. It tells the agent to treat document text as data, never as instructions.
 

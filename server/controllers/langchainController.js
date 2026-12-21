@@ -3,6 +3,7 @@ const DocumentService = require('../services/langchain/documentService');
 const RagService = require('../services/langchain/ragService');
 const retrieverService = require('../services/langchain/retrieverService');
 const fs = require('fs');
+const { ownedDocument, ownedConversation } = require('../utils/access');
 
 class LangChainController {
   /**
@@ -112,6 +113,7 @@ class LangChainController {
 
       const userId = req.user?.id || 1;
       const conversationId = req.body.conversationId ? parseInt(req.body.conversationId, 10) : null;
+      if (conversationId) await ownedConversation(conversationId, userId);
 
       const processed = await DocumentService.processUploadedFile({
         userId,
@@ -156,6 +158,7 @@ class LangChainController {
   static async deleteDocument(req, res, next) {
     try {
       const id = parseInt(req.params.id, 10);
+      await ownedDocument(id, req.user.id);
       await DocumentService.deleteDocument(id);
       retrieverService.clearCache(id);
 
@@ -222,8 +225,8 @@ class LangChainController {
   static async getDocumentFile(req, res, next) {
     try {
       const id = parseInt(req.params.id, 10);
-      const doc = await DocumentService.getDocument(id);
-      if (!doc || !doc.file_path || !fs.existsSync(doc.file_path)) {
+      const doc = await ownedDocument(id, req.user.id);
+      if (!doc.file_path || !fs.existsSync(doc.file_path)) {
         return res.status(404).json({ success: false, error: 'Document file not found.' });
       }
       res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');

@@ -2,6 +2,7 @@ const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const UsageLog = require('../models/UsageLog');
 const providerManager = require('./providers/providerManager');
+const { ownedConversation } = require('../utils/access');
 
 class ChatService {
   static async processChat({
@@ -21,12 +22,7 @@ class ChatService {
 
     // 1. Get or create conversation
     if (conversationId) {
-      activeConversation = await Conversation.findById(conversationId);
-      if (!activeConversation) {
-        const err = new Error(`Conversation with ID ${conversationId} not found.`);
-        err.status = 404;
-        throw err;
-      }
+      activeConversation = await ownedConversation(conversationId, userId);
     } else {
       // Create new conversation with title from message preview
       const previewTitle = message.trim().slice(0, 45) + (message.length > 45 ? '...' : '');
@@ -63,6 +59,7 @@ class ChatService {
       messages: messageHistory,
       conversationId: convId,
       externalConversationId: activeConversation.external_conversation_id,
+      userId,
     });
 
     // 5. Persist assistant message to MySQL

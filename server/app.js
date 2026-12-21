@@ -13,11 +13,16 @@ const providerRoutes = require('./routes/providerRoutes');
 const langchainRoutes = require('./routes/langchainRoutes');
 const langsmithRoutes = require('./routes/langsmithRoutes');
 const langgraphRoutes = require('./routes/langgraphRoutes');
+const authRoutes = require('./routes/authRoutes');
 const errorHandler = require('./middleware/errorHandler');
+const authMiddleware = require('./middleware/authMiddleware');
 const { normalizeMode } = require('./services/langchain/hybridSearch');
 const ocrService = require('./services/langchain/ocrService');
 
 const app = express();
+
+// Behind Render's (or any) reverse proxy, so rate limits see the visitor's IP
+app.set('trust proxy', parseInt(process.env.TRUST_PROXY || '1', 10));
 
 // CORS configuration
 const allowedOrigins = [
@@ -96,6 +101,7 @@ app.get('/api/health', async (req, res) => {
       langgraph: true,
       langsmith: Boolean(config.langsmith.apiKey),
     },
+    auth: authMiddleware.authRequired() ? 'required' : 'optional',
     documents: {
       retrieval: normalizeMode(),
       ocr: ocrService.isEnabled() ? ocrService.settings().langs.join('+') : 'off',
@@ -104,6 +110,7 @@ app.get('/api/health', async (req, res) => {
 });
 
 // API Routes
+app.use('/api/auth', authRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/providers', providerRoutes);

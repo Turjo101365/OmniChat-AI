@@ -4,6 +4,7 @@ const DocumentService = require('./documentService');
 const MemoryService = require('./memoryService');
 const Conversation = require('../../models/Conversation');
 const UsageLog = require('../../models/UsageLog');
+const { ownedConversation, ownedDocument } = require('../../utils/access');
 
 class LangChainService {
   /**
@@ -38,7 +39,7 @@ class LangChainService {
     // 1. Get or create conversation in MySQL
     let activeConv = null;
     if (conversationId) {
-      activeConv = await Conversation.findById(conversationId);
+      activeConv = await ownedConversation(conversationId, userId);
     }
     if (!activeConv) {
       const title = message.trim().slice(0, 45) + (message.length > 45 ? '...' : '');
@@ -147,7 +148,7 @@ class LangChainService {
   }) {
     let activeConv = null;
     if (conversationId) {
-      activeConv = await Conversation.findById(conversationId);
+      activeConv = await ownedConversation(conversationId, userId);
     }
     if (!activeConv) {
       const title = message.trim().slice(0, 45) + (message.length > 45 ? '...' : '');
@@ -216,7 +217,8 @@ class LangChainService {
     if (!message || typeof message !== 'string' || message.trim() === '') {
       throw new Error('Message is required.');
     }
-    let activeConv = conversationId ? await Conversation.findById(conversationId) : null;
+    let activeConv = conversationId ? await ownedConversation(conversationId, userId) : null;
+    if (documentId) await ownedDocument(documentId, userId);
     if (!activeConv) {
       const title = message.trim().slice(0, 45) + (message.length > 45 ? '...' : '');
       activeConv = await Conversation.create({
