@@ -3,6 +3,21 @@ const path = require('path');
 const { PDFParse } = require('pdf-parse');
 const { RecursiveCharacterTextSplitter } = require('@langchain/textsplitters');
 const db = require('../../config/database');
+const EmbeddingService = require('./embeddingService');
+const ocrService = require('./ocrService');
+
+const IMAGE_MIME = /^image\/(png|jpe?g|webp|bmp)$/;
+
+function parseEmbedding(value) {
+  if (!value) return null;
+  if (Array.isArray(value)) return value;
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
 
 class DocumentService {
   /**
@@ -34,10 +49,22 @@ class DocumentService {
   }) {
     const filename = path.basename(filePath);
 
-    // 1. Text extraction based on file type; PDFs keep one entry per real page
+    // 1. Text extraction based on file type; PDFs keep one entry per real page.
+    //    Pages without a text layer (scans) and image uploads go through OCR.
     let pageTexts = [];
-    if (mimeType === 'application/pdf' || originalFilename.toLowerCase().endsWith('.pdf')) {
-      pageTexts = await DocumentService.extractPdfPages(fs.readFileSync(filePath));
+    let ocrPages = [];
+    const ext = path.extname(originalFilename).toLowerCase();
+    if (mimeType === 'application/pdf' || ext === '.pdf') {
+      const buffer = fs.readFileSync(filePath);
+      pageTexts = await DocumentService.extractPdfPages(buffer);
+      ({ pageTexts, ocrPages } = await ocrService.ocrPdfPages(buffer, pageTexts));
+    } else if (IMAGE_MIME.test(mimeType || '') || ocrService.IMAGE_EXTENSIONS.includes(ext)) {
+      if (!ocrService.isEnabled()) {
+        throw new Error('Image uploads need OCR, which is turned off (OCR_ENABLED=false).');
+      }
+      const { text } = await ocrService.recognize(fs.readFileSync(filePath));
+      pageTexts = [text];
+      ocrPages = text ? [1] : [];
     } else {
       // Text / Markdown / CSV / JSON
       pageTexts = [fs.readFileSync(filePath, 'utf-8')];
@@ -74,7 +101,14 @@ class DocumentService {
     );
     const documentId = docResult.insertId;
 
-    // 4. Save Chunks with accurate Page references in MySQL
+    // 4. Embed every chunk once and store the vectors with the chunks, so a
+    //    restart does not have to embed the document again
+    const embeddings = EmbeddingService.createEmbeddingModel();
+    const embeddingModel = embeddings.modelId || 'unknown';
+    const vectors = rawChunks.length ? await embeddings.embedDocuments(rawChunks.map((c) => c.text)) : [];
+
+    // 5. Save Chunks with accurate Page references in MySQL
+    const ocrSet = new Set(ocrPages);
     const chunkRecords = [];
     for (let i = 0; i < rawChunks.length; i++) {
       const chunkText = rawChunks[i].text;
@@ -87,11 +121,12 @@ class DocumentService {
         chunkIndex: i,
         length: chunkText.length,
       };
+      if (ocrSet.has(pageNumber)) meta.ocr = true;
 
       await db.query(
-        `INSERT INTO document_chunks (document_id, chunk_index, content, metadata)
-         VALUES (?, ?, ?, ?)`,
-        [documentId, i, chunkText, JSON.stringify(meta)]
+        `INSERT INTO document_chunks (document_id, chunk_index, content, metadata, embedding, embedding_model)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [documentId, i, chunkText, JSON.stringify(meta), JSON.stringify(vectors[i]), embeddingModel]
       );
 
       chunkRecords.push({
@@ -109,6 +144,9 @@ class DocumentService {
       originalFilename,
       chunkCount: chunkRecords.length,
       totalLength: extractedText.length,
+      pageCount: pageTexts.length,
+      ocrPages,
+      embeddingModel,
     };
   }
 
@@ -117,14 +155,26 @@ class DocumentService {
    */
   static async getChunksByDocumentId(documentId) {
     const rows = await db.query(
-      'SELECT id, document_id, chunk_index, content, metadata FROM document_chunks WHERE document_id = ? ORDER BY chunk_index ASC',
+      'SELECT id, document_id, chunk_index, content, metadata, embedding, embedding_model FROM document_chunks WHERE document_id = ? ORDER BY chunk_index ASC',
       [documentId]
     );
 
     return rows.map((r) => ({
       ...r,
       metadata: typeof r.metadata === 'string' ? JSON.parse(r.metadata) : r.metadata || {},
+      embedding: parseEmbedding(r.embedding),
     }));
+  }
+
+  /**
+   * Stores a chunk's vector (used to backfill chunks saved before vectors were kept)
+   */
+  static async saveChunkEmbedding(chunkId, vector, embeddingModel) {
+    await db.query('UPDATE document_chunks SET embedding = ?, embedding_model = ? WHERE id = ?', [
+      JSON.stringify(vector),
+      embeddingModel,
+      chunkId,
+    ]);
   }
 
   /**

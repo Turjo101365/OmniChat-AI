@@ -1,117 +1,113 @@
-const { Document } = require('@langchain/core/documents');
 const EmbeddingService = require('./embeddingService');
 const DocumentService = require('./documentService');
-
-let MemoryVectorStore = null;
-try {
-  const classic = require('@langchain/classic/vectorstores/memory');
-  MemoryVectorStore = classic.MemoryVectorStore;
-} catch (e) {
-  // fallback to custom lightweight vector store below
-}
+const { Bm25Index, rank, normalizeMode } = require('./hybridSearch');
 
 /**
- * Robust In-Memory Vector Store with Cosine Similarity Search
+ * Finds the chunks of a document that best answer a question.
+ *
+ * Vectors are stored with the chunks in the database, so after a restart the
+ * index is rebuilt from what is saved instead of embedding every chunk again.
+ * Chunks saved by an older version (no vector, or a vector from another
+ * embedding model) are embedded once and the vector is written back.
  */
-class LocalVectorStore {
-  constructor(embeddings) {
-    this.embeddings = embeddings;
-    this.documents = [];
-    this.vectors = [];
-  }
-
-  async addDocuments(docs) {
-    for (const doc of docs) {
-      const vec = await this.embeddings.embedQuery(doc.pageContent);
-      this.documents.push(doc);
-      this.vectors.push(vec);
-    }
-  }
-
-  cosineSimilarity(a, b) {
-    let dot = 0;
-    let normA = 0;
-    let normB = 0;
-    for (let i = 0; i < a.length; i++) {
-      dot += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-    const denom = Math.sqrt(normA) * Math.sqrt(normB);
-    return denom === 0 ? 0 : dot / denom;
-  }
-
-  async similaritySearch(query, k = 4) {
-    if (this.documents.length === 0) return [];
-    const queryVec = await this.embeddings.embedQuery(query);
-
-    const scored = this.documents.map((doc, idx) => ({
-      doc,
-      score: this.cosineSimilarity(queryVec, this.vectors[idx]),
-    }));
-
-    scored.sort((a, b) => b.score - a.score);
-    return scored.slice(0, k).map((s) => s.doc);
-  }
-}
-
 class RetrieverService {
   constructor() {
-    this.vectorStoreCache = new Map();
+    this.cache = new Map();
+    this.stats = { embedded: 0, reused: 0 };
   }
 
-  async getVectorStoreForDocument(documentId) {
+  async getIndexForDocument(documentId) {
     const cacheKey = `doc_${documentId}`;
-    if (this.vectorStoreCache.has(cacheKey)) {
-      return this.vectorStoreCache.get(cacheKey);
-    }
+    const embeddings = EmbeddingService.createEmbeddingModel();
+    const modelId = embeddings.modelId || 'unknown';
+    const cached = this.cache.get(cacheKey);
+    if (cached && cached.modelId === modelId) return cached;
 
     const chunks = await DocumentService.getChunksByDocumentId(documentId);
     if (!chunks || chunks.length === 0) {
       throw new Error(`No document chunks found in database for Document ID ${documentId}.`);
     }
 
-    const embeddings = EmbeddingService.createEmbeddingModel();
-    let vectorStore;
-
-    if (MemoryVectorStore) {
-      try {
-        vectorStore = new MemoryVectorStore(embeddings);
-      } catch (e) {
-        vectorStore = new LocalVectorStore(embeddings);
+    const stale = chunks.filter((c) => !c.embedding || c.embedding_model !== modelId);
+    if (stale.length > 0) {
+      const fresh = await embeddings.embedDocuments(stale.map((c) => c.content));
+      for (let i = 0; i < stale.length; i++) {
+        stale[i].embedding = fresh[i];
+        stale[i].embedding_model = modelId;
+        try {
+          await DocumentService.saveChunkEmbedding(stale[i].id, fresh[i], modelId);
+        } catch (e) {
+          // a read-only database still answers, it just embeds again next time
+        }
       }
-    } else {
-      vectorStore = new LocalVectorStore(embeddings);
     }
+    this.stats.embedded += stale.length;
+    this.stats.reused += chunks.length - stale.length;
 
-    const langchainDocs = chunks.map(
-      (c) =>
-        new Document({
-          pageContent: c.content,
-          metadata: c.metadata || {},
-        })
-    );
-
-    await vectorStore.addDocuments(langchainDocs);
-    this.vectorStoreCache.set(cacheKey, vectorStore);
-    return vectorStore;
+    const index = {
+      modelId,
+      embeddings,
+      chunks,
+      vectors: chunks.map((c) => c.embedding),
+      bm25: new Bm25Index(chunks.map((c) => c.content)),
+    };
+    this.cache.set(cacheKey, index);
+    return index;
   }
 
-  async searchSimilarChunks({ documentId, query, k = 4 }) {
-    const vectorStore = await this.getVectorStoreForDocument(documentId);
-    const results = await vectorStore.similaritySearch(query, k);
+  /**
+   * @param {object} args
+   * @param {number} args.documentId
+   * @param {string} args.query
+   * @param {number} [args.k=4]
+   * @param {'hybrid'|'vector'|'keyword'} [args.mode] defaults to RETRIEVAL_MODE or hybrid
+   */
+  async searchSimilarChunks({ documentId, query, k = 4, mode }) {
+    const index = await this.getIndexForDocument(documentId);
+    const retrievalMode = normalizeMode(mode);
+    const queryVector = retrievalMode === 'keyword' ? null : await index.embeddings.embedQuery(query);
 
-    return results.map((doc, idx) => ({
-      index: idx,
-      content: doc.pageContent,
-      metadata: doc.metadata || {},
-      document: doc.metadata?.document || 'Document',
-      page: doc.metadata?.page || 1,
-    }));
+    const ranked = rank({
+      texts: index.chunks.map((c) => c.content),
+      vectors: index.vectors,
+      queryVector,
+      query,
+      k,
+      mode: retrievalMode,
+      bm25: index.bm25,
+    });
+
+    return ranked.map((r, idx) => {
+      const chunk = index.chunks[r.index];
+      const metadata = chunk.metadata || {};
+      return {
+        index: idx,
+        chunkId: chunk.id,
+        chunkIndex: chunk.chunk_index,
+        content: chunk.content,
+        metadata,
+        document: metadata.document || 'Document',
+        documentId: chunk.document_id,
+        page: metadata.page || 1,
+        ocr: Boolean(metadata.ocr),
+        retrieval: {
+          mode: retrievalMode,
+          score: Number(r.score.toFixed(6)),
+          keywordScore: Number(r.keywordScore.toFixed(4)),
+          vectorScore: Number(r.vectorScore.toFixed(4)),
+          keywordRank: r.keywordRank,
+          vectorRank: r.vectorRank,
+        },
+      };
+    });
   }
 
   clearCache(documentId) {
-    this.vectorStoreCache.delete(`doc_${documentId}`);
+    this.cache.delete(`doc_${documentId}`);
+  }
+
+  clearAll() {
+    this.cache.clear();
   }
 }
 

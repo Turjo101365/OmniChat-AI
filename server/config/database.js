@@ -81,15 +81,27 @@ function executeMemoryQuery(sql, params = []) {
 
   if (upper.startsWith('INSERT INTO DOCUMENT_CHUNKS')) {
     const id = autoIncrement.document_chunks++;
-    const [documentId, chunkIndex, content, metadata] = params;
+    const [documentId, chunkIndex, content, metadata, embedding = null, embeddingModel = null] = params;
     memoryStore.document_chunks.push({
       id,
       document_id: documentId,
       chunk_index: chunkIndex,
       content,
       metadata,
+      embedding,
+      embedding_model: embeddingModel,
     });
     return { insertId: id, affectedRows: 1 };
+  }
+
+  if (upper.startsWith('UPDATE DOCUMENT_CHUNKS SET EMBEDDING = ?')) {
+    const [embedding, embeddingModel, id] = params;
+    const chunk = memoryStore.document_chunks.find((c) => c.id === parseInt(id, 10));
+    if (chunk) {
+      chunk.embedding = embedding;
+      chunk.embedding_model = embeddingModel;
+    }
+    return { affectedRows: chunk ? 1 : 0 };
   }
 
   if (upper.includes('FROM DOCUMENT_CHUNKS WHERE DOCUMENT_ID = ?')) {
@@ -293,6 +305,24 @@ async function query(sql, params = []) {
   }
 }
 
+/**
+ * Adds columns that a table made by an older version lacks.
+ * MySQL 8 has no ADD COLUMN IF NOT EXISTS, so read information_schema first.
+ */
+async function addMissingColumns(connection, table, columns) {
+  const [rows] = await connection.query(
+    'SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+    [table]
+  );
+  const existing = new Set(rows.map((r) => String(r.name || r.COLUMN_NAME).toLowerCase()));
+  for (const [name, definition] of Object.entries(columns)) {
+    if (!existing.has(name.toLowerCase())) {
+      await connection.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${name}\` ${definition}`);
+      console.log(`[Database] Added column ${table}.${name}`);
+    }
+  }
+}
+
 async function initializeDatabase() {
   try {
     // Attempt database creation if permission allows (e.g., local Docker), ignore if cloud managed DB
@@ -429,11 +459,19 @@ async function initializeDatabase() {
         chunk_index INT NOT NULL,
         content MEDIUMTEXT NOT NULL,
         metadata JSON NULL,
+        embedding MEDIUMTEXT NULL,
+        embedding_model VARCHAR(100) NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_chunk_doc (document_id),
         CONSTRAINT fk_chunk_doc FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    // Columns added after the first release: add them to tables made by older versions
+    await addMissingColumns(connection, 'document_chunks', {
+      embedding: 'MEDIUMTEXT NULL',
+      embedding_model: 'VARCHAR(100) NULL',
+    });
 
     // Ensure default demo user exists
     const [users] = await connection.query('SELECT id FROM users WHERE id = 1 LIMIT 1');
