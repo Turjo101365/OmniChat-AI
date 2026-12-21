@@ -1,4 +1,5 @@
 const graphService = require('../services/langgraph/graphService');
+const { ownedConversation } = require('../utils/access');
 
 class LangGraphController {
   /**
@@ -51,6 +52,9 @@ class LangGraphController {
   static async getState(req, res, next) {
     try {
       const { threadId } = req.params;
+      // Threads are named thread-<conversationId>; only the conversation's owner may read one
+      const match = /^thread-(\d+)$/.exec(threadId || '');
+      await ownedConversation(match ? parseInt(match[1], 10) : 0, req.user.id);
       const state = await graphService.getThreadState(threadId);
       return res.status(200).json({
         success: true,

@@ -5,12 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-process.env.DB_HOST = '127.0.0.1';
-process.env.DB_PORT = '1';
-process.env.EMBEDDING_PROVIDER = 'local';
-
-const db = require('../config/database');
-const app = require('../app');
+const { startApp, guest, api } = require('./helpers');
 const DocumentService = require('../services/langchain/documentService');
 const RagService = require('../services/langchain/ragService');
 const ModelFactory = require('../services/langchain/modelFactory');
@@ -39,16 +34,23 @@ const SOURCES = [
   { n: 2, content: 'Either party may terminate with 60 days written notice.' },
 ];
 
-let server;
+let ctx;
 let base;
+let client;
 test.before(async () => {
-  await db.initializeDatabase();
-  await new Promise((resolve) => {
-    server = app.listen(0, '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  ctx = await startApp();
+  base = ctx.base;
+  client = api(base, (await guest(base)).token);
 });
-test.after(() => new Promise((resolve) => server.close(resolve)));
+test.after(() => ctx.close());
+
+// Uploads through the API, so the document belongs to the test's guest
+async function uploadAs(file, mimeType) {
+  const res = await client.upload(file, mimeType);
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  return body.data;
+}
 
 test('sentences split on full stops and the Bangla danda, skipping headings and bullets', () => {
   assert.deepEqual(splitSentences('# Answer\n- Invoices are due in 30 days [1]. Late fees apply [1].\nধান কাটা হয়। Done.'), [
@@ -108,13 +110,12 @@ async function readEvents(res) {
 }
 
 test('the streaming endpoint sends sources first, then tokens, then the saved answer', async () => {
-  const doc = await upload(path.join(SAMPLES, 'vendor-agreement.pdf'), 'application/pdf');
+  const doc = await uploadAs(path.join(SAMPLES, 'vendor-agreement.pdf'), 'application/pdf');
   const reply = 'Either party may end the agreement with 60 days written notice [1].';
   useFakeModel(reply);
-  const res = await fetch(`${base}/api/langchain/rag/stream`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: 'How much notice is needed to terminate?', documentId: doc.documentId }),
+  const res = await client.post('/api/langchain/rag/stream', {
+    message: 'How much notice is needed to terminate?',
+    documentId: doc.documentId,
   });
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /text\/event-stream/);
@@ -130,29 +131,25 @@ test('the streaming endpoint sends sources first, then tokens, then the saved an
   assert.equal(done.data.assistantMessage.content, reply);
   assert.equal(done.data.verification.status, 'verified');
 
-  const saved = await fetch(`${base}/api/conversations/${done.data.conversationId}/messages`).then((r) => r.json());
+  const saved = await client.get(`/api/conversations/${done.data.conversationId}/messages`).then((r) => r.json());
   const assistant = saved.data.find((m) => m.role === 'assistant');
   const usage = typeof assistant.token_usage === 'string' ? JSON.parse(assistant.token_usage) : assistant.token_usage;
   assert.equal(usage.sources[0].page, 3, 'sources are saved with the message');
 });
 
 test('a stream error is sent as an event', async () => {
-  const res = await fetch(`${base}/api/langchain/rag/stream`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: 'anything', documentId: 999999 }),
-  });
+  const res = await client.post('/api/langchain/rag/stream', { message: 'anything', documentId: 999999 });
   const events = await readEvents(res);
   assert.equal(events[events.length - 1].type, 'error');
 });
 
 test('the uploaded file can be fetched to open at a page', async () => {
-  const doc = await upload(path.join(SAMPLES, 'vendor-agreement.pdf'), 'application/pdf');
-  const res = await fetch(`${base}/api/langchain/documents/${doc.documentId}/file`);
+  const doc = await uploadAs(path.join(SAMPLES, 'vendor-agreement.pdf'), 'application/pdf');
+  const res = await client.get(`/api/langchain/documents/${doc.documentId}/file`);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'application/pdf');
   const bytes = Buffer.from(await res.arrayBuffer());
   assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
-  const missing = await fetch(`${base}/api/langchain/documents/999999/file`);
+  const missing = await client.get('/api/langchain/documents/999999/file');
   assert.equal(missing.status, 404);
 });

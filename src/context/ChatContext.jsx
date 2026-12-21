@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import apiService from '../services/api';
+import { useAuth } from './AuthContext';
 
 const ChatContext = createContext(null);
 
 export function ChatProvider({ children }) {
+  const { user, ready } = useAuth();
   const [conversations, setConversations] = useState([]);
   const [currentConversationId, setCurrentConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -107,9 +109,23 @@ export function ChatProvider({ children }) {
   // Initial load
   useEffect(() => {
     fetchProviders();
+  }, [fetchProviders]);
+
+  // A user's own chats and documents, loaded again whenever the account changes
+  useEffect(() => {
+    if (!ready || !user) return;
     fetchConversations();
     fetchDocuments();
-  }, [fetchProviders, fetchConversations, fetchDocuments]);
+  }, [ready, user?.id, fetchConversations, fetchDocuments]);
+
+  // Switching accounts clears what the previous one had open
+  useEffect(() => {
+    setCurrentConversationId(null);
+    setMessages([]);
+    setConversations([]);
+    setDocuments([]);
+    setActiveDocument(null);
+  }, [user?.id]);
 
   // Update models when provider changes
   useEffect(() => {

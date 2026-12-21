@@ -1,4 +1,5 @@
 const conversationService = require('../services/conversationService');
+const { ownedConversation } = require('../utils/access');
 
 class ConversationController {
   static async list(req, res, next) {
@@ -17,6 +18,7 @@ class ConversationController {
   static async getById(req, res, next) {
     try {
       const id = parseInt(req.params.id, 10);
+      await ownedConversation(id, req.user.id);
       const conversation = await conversationService.getConversation(id);
       res.status(200).json({
         success: true,
@@ -50,6 +52,7 @@ class ConversationController {
   static async update(req, res, next) {
     try {
       const id = parseInt(req.params.id, 10);
+      await ownedConversation(id, req.user.id);
       const updates = req.body;
       const updated = await conversationService.updateConversation(id, updates);
       res.status(200).json({
@@ -64,6 +67,7 @@ class ConversationController {
   static async delete(req, res, next) {
     try {
       const id = parseInt(req.params.id, 10);
+      await ownedConversation(id, req.user.id);
       await conversationService.deleteConversation(id);
       res.status(200).json({
         success: true,
@@ -77,6 +81,7 @@ class ConversationController {
   static async getMessages(req, res, next) {
     try {
       const id = parseInt(req.params.id, 10);
+      await ownedConversation(id, req.user.id);
       const messages = await conversationService.getMessages(id);
       res.status(200).json({
         success: true,

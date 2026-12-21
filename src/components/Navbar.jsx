@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
-import { Github } from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
+import { Github, UserRound } from 'lucide-react';
 import Logo from './Logo';
 import ThemeToggle from './ThemeToggle';
 import { useChat } from '../hooks/useChat';
 import { getProviderBadgeInfo } from '../utils/helpers';
+import { useAuth } from '../context/AuthContext';
 
 export const REPO_URL = 'https://github.com/Turjo101365/OmniChat-AI';
 
@@ -15,6 +16,7 @@ const links = [
 
 export default function Navbar() {
   const { providers, selectedProvider } = useChat();
+  const { user } = useAuth();
   const badge = getProviderBadgeInfo(selectedProvider);
   const ready = providers.find((p) => p.id === selectedProvider)?.configured;
   const [scrolled, setScrolled] = useState(false);
@@ -61,6 +63,14 @@ export default function Navbar() {
               <span>{ready ? 'ready' : 'needs a key'}</span>
             </span>
           )}
+          <Link
+            to="/account"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rule-strong bg-panel px-3 text-xs font-medium text-ink transition hover:border-ink/30"
+            title={user?.guest ? 'Private guest session: create an account to keep it' : 'Your account'}
+          >
+            <UserRound className="h-3.5 w-3.5 text-accent" />
+            <span className="max-w-[9rem] truncate">{!user ? 'Account' : user.guest ? 'Guest · Save' : user.name}</span>
+          </Link>
           <a
             href={REPO_URL}
             target="_blank"

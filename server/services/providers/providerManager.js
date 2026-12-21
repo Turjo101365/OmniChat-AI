@@ -89,6 +89,7 @@ class ProviderManager {
     mode = 'direct',
     task = 'chat',
     documentId = null,
+    userId = 1,
   }) {
     if (provider === 'langgraph' || mode === 'langgraph') {
       const graphService = require('../langgraph/graphService');
@@ -108,6 +109,7 @@ class ProviderManager {
       }
 
       const graphResult = await graphService.processChat({
+        userId,
         conversationId,
         provider: underlyingProvider,
         model: model || (underlyingProvider === 'huggingface' ? 'Qwen/Qwen2.5-72B-Instruct' : 'openai/gpt-4o'),
@@ -133,6 +135,7 @@ class ProviderManager {
       const messageContent = lastUserMessage?.content || '';
 
       const lcResult = await LangChainService.processChat({
+        userId,
         conversationId,
         provider,
         model,

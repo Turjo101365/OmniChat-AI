@@ -8,6 +8,7 @@ const DocumentService = require('../langchain/documentService');
 const Conversation = require('../../models/Conversation');
 const Message = require('../../models/Message');
 const UsageLog = require('../../models/UsageLog');
+const { ownedConversation, ownedDocument } = require('../../utils/access');
 const config = require('../../config/env');
 const langsmithService = require('../langsmith/langsmithService');
 
@@ -30,6 +31,10 @@ const AgentState = Annotation.Root({
     default: () => null,
   }),
   conversationId: Annotation({
+    reducer: (x, y) => y ?? x,
+    default: () => null,
+  }),
+  userId: Annotation({
     reducer: (x, y) => y ?? x,
     default: () => null,
   }),
@@ -125,7 +130,7 @@ class GraphService {
         try {
           let targetDocId = state.documentId;
           if (!targetDocId) {
-            const docs = await DocumentService.listDocuments(1, state.conversationId);
+            const docs = await DocumentService.listDocuments(state.userId || 0, state.conversationId);
             if (docs.length > 0) {
               targetDocId = docs[0].id;
             }
@@ -264,7 +269,10 @@ class GraphService {
     // 1. Get or create conversation in MySQL
     let activeConv = null;
     if (conversationId) {
-      activeConv = await Conversation.findById(conversationId);
+      activeConv = await ownedConversation(conversationId, userId);
+    }
+    if (documentId) {
+      await ownedDocument(documentId, userId);
     }
     if (!activeConv) {
       const title = message.trim().slice(0, 45) + (message.length > 45 ? '...' : '');
@@ -312,6 +320,7 @@ class GraphService {
       task,
       documentId: documentId ? parseInt(documentId, 10) : null,
       conversationId: convId,
+      userId,
       provider,
       model,
       customSystemPrompt,
