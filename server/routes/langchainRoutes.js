@@ -4,6 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const langchainController = require('../controllers/langchainController');
 const authMiddleware = require('../middleware/authMiddleware');
+const { IMAGE_EXTENSIONS } = require('../services/langchain/ocrService');
 
 // Configure Multer storage
 const uploadDir = path.resolve(__dirname, '../uploads');
@@ -22,12 +23,12 @@ const upload = multer({
   storage,
   limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit
   fileFilter: (req, file, cb) => {
-    const allowedExts = ['.pdf', '.txt', '.md', '.json', '.csv'];
+    const allowedExts = ['.pdf', '.txt', '.md', '.json', '.csv', ...IMAGE_EXTENSIONS];
     const ext = path.extname(file.originalname).toLowerCase();
     if (allowedExts.includes(ext) || file.mimetype === 'application/pdf' || file.mimetype.startsWith('text/')) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Supported formats: PDF, TXT, MD, JSON, CSV.'));
+      cb(new Error('Invalid file type. Supported formats: PDF, PNG, JPG, WEBP, BMP, TXT, MD, JSON, CSV.'));
     }
   },
 });

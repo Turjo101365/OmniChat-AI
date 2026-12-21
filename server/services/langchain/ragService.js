@@ -20,6 +20,7 @@ class RagService {
     conversationId,
     question,
     k = 4,
+    mode,
   }) {
     if (!question || !question.trim()) {
       throw new Error('A question is required for RAG document query.');
@@ -40,6 +41,7 @@ class RagService {
       documentId: targetDocId,
       query: question,
       k,
+      mode,
     });
 
     if (relevantChunks.length === 0) {
@@ -90,7 +92,10 @@ class RagService {
         seenSources.add(key);
         sources.push({
           document: chunk.document,
+          documentId: chunk.documentId,
           page: chunk.page,
+          ocr: chunk.ocr,
+          retrieval: chunk.retrieval,
           snippet: chunk.content.slice(0, 160) + (chunk.content.length > 160 ? '...' : ''),
         });
       }
@@ -100,6 +105,7 @@ class RagService {
       answer: answer.trim(),
       sources,
       documentId: targetDocId,
+      retrievalMode: relevantChunks[0]?.retrieval?.mode,
       provider,
       model,
     };

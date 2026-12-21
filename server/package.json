@@ -17,6 +17,8 @@
     "@langchain/langgraph": "^1.4.18",
     "@langchain/openai": "^1.5.13",
     "@langchain/textsplitters": "^1.0.1",
+    "@tesseract.js-data/ben": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "axios": "^1.7.9",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
@@ -28,6 +30,7 @@
     "langsmith": "^0.10.5",
     "multer": "^2.4.0",
     "mysql2": "^3.12.0",
-    "pdf-parse": "^2.4.5"
+    "pdf-parse": "^2.4.5",
+    "tesseract.js": "^6.0.1"
   }
 }

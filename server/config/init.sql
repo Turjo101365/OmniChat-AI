@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS document_chunks (
     chunk_index INT NOT NULL,
     content MEDIUMTEXT NOT NULL,
     metadata JSON NULL,
+    embedding MEDIUMTEXT NULL,
+    embedding_model VARCHAR(100) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_chunk_doc (document_id),
     CONSTRAINT fk_chunk_doc FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
