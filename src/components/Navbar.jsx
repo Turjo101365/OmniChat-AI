@@ -12,6 +12,7 @@ export const REPO_URL = 'https://github.com/Turjo101365/OmniChat-AI';
 const links = [
   { to: '/', label: 'Overview', end: true },
   { to: '/chat', label: 'Chat' },
+  { to: '/usage', label: 'Usage' },
 ];
 
 export default function Navbar() {
@@ -69,7 +70,7 @@ export default function Navbar() {
             title={user?.guest ? 'Private guest session: create an account to keep it' : 'Your account'}
           >
             <UserRound className="h-3.5 w-3.5 text-accent" />
-            <span className="max-w-[9rem] truncate">{!user ? 'Account' : user.guest ? 'Guest · Save' : user.name}</span>
+            <span className="hidden max-w-[9rem] truncate sm:inline">{!user ? 'Account' : user.guest ? 'Guest · Save' : user.name}</span>
           </Link>
           <a
             href={REPO_URL}

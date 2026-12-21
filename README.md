@@ -91,6 +91,8 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 - **Accounts and privacy:** every visitor starts in a private guest session; creating an account keeps its chats and documents. Each user sees only their own conversations and documents, and someone else's id answers 404.
 - **Streaming:** LangChain chat with a streaming endpoint.
 - **Tracing:** optional LangSmith runs and status.
+- **Usage dashboard:** the Usage page shows each user's answers, input and output tokens and cost per day, model and task over 7, 30 or 90 days. Token counts come from the provider (estimated when it reports none); prices come from OpenRouter's model list, `MODEL_PRICES`, or $0 for `:free` models.
+- **Docker:** one image for the app and API, and `docker compose up -d --build` for the app with MySQL.
 - **Agent skill:** `cited-doc-qa` brings the document answering to Claude Code, Codex and Cursor, with a check that every citation and quote matches the file.
 
 ### Endpoints
@@ -110,6 +112,7 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 | `GET /api/langchain/documents/{id}/file` | The uploaded file, so the app can open a PDF at a cited page |
 | `POST /api/langgraph/chat`, `GET /api/langgraph/state/{threadId}`, `GET /api/langgraph/topology` | LangGraph agent, state and graph |
 | `GET /api/langsmith/status`, `GET /api/langsmith/runs` | Tracing status and recent runs |
+| `GET /api/usage?days=30` | The signed-in user's tokens and cost: totals, per day, per model, per task |
 
 ## Screenshots
 
@@ -147,7 +150,7 @@ flowchart LR
 | `server/config/init.sql`, `server/models/` | MySQL schema and models |
 | `server/middleware/` | Error handling, uploads |
 | `src/pages/`, `src/components/` | Landing page and chat workspace |
-| `docker-compose.yml` | MySQL 8 and phpMyAdmin for local development |
+| `Dockerfile`, `docker-compose.yml` | One image for the app and API; Compose runs it with MySQL 8 (phpMyAdmin with `--profile tools`) |
 | `skills/cited-doc-qa/` | Agent skill: the same document answering as a local script for Claude Code, Codex and Cursor |
 
 ## Request lifecycle
@@ -252,9 +255,10 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 
 | Check | Command | Result |
 |---|---|---|
-| Server tests | `cd server && npm test` | 33 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations |
+| Server tests | `cd server && npm test` | 37 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations, prices, token tracking and the usage summary |
 | Server syntax | `node --check` on every file in `server/` | No errors |
-| Frontend build | `npm ci && npm run build` | Pass: 465 kB JavaScript (148 kB gzipped), redesigned interface |
+| Frontend build | `npm ci && npm run build` | Pass: 492 kB JavaScript (155 kB gzipped) |
+| Docker image | `docker build .`, then `/api/health` and a guest session | Runs in CI on every push |
 | Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 18 passed |
 | Skill retrieval evals | `python3 skills/cited-doc-qa/scripts/eval.py` | 15 of 15 found in the top 3, 14 of 15 ranked first (English and Bangla) |
 | Skill self-test | `bash skills/cited-doc-qa/scripts/selftest.sh` | Pass |
@@ -263,9 +267,18 @@ Server tests need neither MySQL nor provider keys: the database falls back to it
 
 ## Quick start
 
+With Docker, the whole app in one command:
+
+```bash
+cp .env.example .env              # add OPENROUTER_API_KEY and/or HF_TOKEN, and JWT_SECRET
+docker compose up -d --build      # app on http://localhost:5002, MySQL on 3309
+```
+
+For development with hot reload:
+
 ```bash
 cp .env.example .env              # add OPENROUTER_API_KEY and/or HF_TOKEN
-docker compose up -d              # MySQL on 3309, phpMyAdmin on 8090
+docker compose up -d mysql        # MySQL on 3309 (add --profile tools for phpMyAdmin on 8090)
 cd server && npm install && npm run dev      # API on http://localhost:5002
 npm install && npm run dev                   # SPA on http://localhost:5173
 ```
@@ -309,6 +322,8 @@ Settings come from `.env`; see `.env.example`.
 | `JWT_SECRET` | none | Signs sign-in tokens. Set a long random value in production; without it the server makes one at start, so everyone is signed out on restart |
 | `JWT_EXPIRES_IN`, `AUTH_RATE_LIMIT` | `30d`, `30` | Token lifetime; sign-in requests per 15 minutes per IP |
 | `AUTH_REQUIRED` | `true` | `false` restores single-user mode: requests without a token act as the demo user |
+| `MODEL_PRICES` | none | Prices for the usage page, US dollars per million tokens, as JSON: `{"openai/gpt-4o": [2.5, 10]}` |
+| `APP_PORT` | `5002` | Port Docker Compose publishes the app on |
 | `TRUST_PROXY` | `1` | Proxy hops in front of the app, so rate limits see the visitor's IP |
 
 ## Reliability

@@ -82,6 +82,9 @@ export const apiService = {
   // System Health
   getHealth: () => api.get('/health'),
 
+  // Usage
+  getUsage: (days = 30) => api.get('/usage', { params: { days } }),
+
   // Accounts
   startGuest: () => api.post('/auth/guest'),
   getMe: () => api.get('/auth/me'),

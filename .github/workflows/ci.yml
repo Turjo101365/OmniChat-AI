@@ -63,3 +63,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: docker compose config -q
+      - name: Build
+        run: docker build -t omnichat-ai:ci .
+      - name: Start without MySQL and check the API
+        run: |
+          docker run -d --name omnichat -p 5002:5002 -e DB_HOST=127.0.0.1 -e DB_PORT=1 omnichat-ai:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5002/api/health > /dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:5002/api/health
+          curl -fsS -X POST http://127.0.0.1:5002/api/auth/guest | grep -q '"token"'
+          curl -fsS http://127.0.0.1:5002/ | grep -qi '<div id="root">'
+      - name: Container logs
+        if: always()
+        run: docker logs omnichat || true
