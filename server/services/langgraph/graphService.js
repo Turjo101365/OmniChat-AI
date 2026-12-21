@@ -9,6 +9,8 @@ const Conversation = require('../../models/Conversation');
 const Message = require('../../models/Message');
 const UsageLog = require('../../models/UsageLog');
 const { ownedConversation, ownedDocument } = require('../../utils/access');
+const UsageTracker = require('../usage/usageTracker');
+const usageService = require('../usage/usageService');
 const config = require('../../config/env');
 const langsmithService = require('../langsmith/langsmithService');
 
@@ -326,9 +328,11 @@ class GraphService {
       customSystemPrompt,
     };
 
+    const tracker = new UsageTracker();
     const graphResult = await this.app.invoke(initialState, {
       configurable: { thread_id: threadId },
       ...traceConfig,
+      callbacks: [...(traceConfig.callbacks || []), tracker],
     });
 
     const assistantContent = graphResult.response || 'No response generated.';
@@ -356,14 +360,13 @@ class GraphService {
     });
 
     // 7. Record usage log
-    await UsageLog.create({
+    await usageService.record({
       userId,
       conversationId: convId,
-      provider: 'langgraph',
-      model: model || 'langgraph-model',
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
+      provider,
+      model: model || 'default',
+      task: `langgraph:${graphResult.task || task}`.slice(0, 30),
+      ...tracker.totals({ inputText: message, outputText: assistantContent }),
     });
 
     // 8. Update conversation

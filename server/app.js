@@ -14,6 +14,7 @@ const langchainRoutes = require('./routes/langchainRoutes');
 const langsmithRoutes = require('./routes/langsmithRoutes');
 const langgraphRoutes = require('./routes/langgraphRoutes');
 const authRoutes = require('./routes/authRoutes');
+const usageRoutes = require('./routes/usageRoutes');
 const errorHandler = require('./middleware/errorHandler');
 const authMiddleware = require('./middleware/authMiddleware');
 const { normalizeMode } = require('./services/langchain/hybridSearch');
@@ -111,6 +112,7 @@ app.get('/api/health', async (req, res) => {
 
 // API Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/usage', usageRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/providers', providerRoutes);

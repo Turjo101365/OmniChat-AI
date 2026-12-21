@@ -242,8 +242,12 @@ function executeMemoryQuery(sql, params = []) {
 
   if (upper.startsWith('INSERT INTO USAGE_LOGS')) {
     const id = autoIncrement.usage_logs++;
-    const [userId, conversationId, provider, model, inputTokens, outputTokens, totalTokens] = params;
+    const [userId, conversationId, provider, model, inputTokens, outputTokens, totalTokens, task = 'chat', costUsd = null, estimated = 0] =
+      params;
     memoryStore.usage_logs.push({
+      task,
+      cost_usd: costUsd,
+      estimated: estimated ? 1 : 0,
       id,
       user_id: userId,
       conversation_id: conversationId,
@@ -255,6 +259,14 @@ function executeMemoryQuery(sql, params = []) {
       created_at: new Date().toISOString(),
     });
     return { insertId: id, affectedRows: 1 };
+  }
+
+  if (upper.includes('FROM USAGE_LOGS WHERE USER_ID = ? AND CREATED_AT >= ?')) {
+    const userId = parseInt(params[0], 10);
+    const since = new Date(params[1]).getTime();
+    return memoryStore.usage_logs
+      .filter((l) => l.user_id === userId && new Date(l.created_at).getTime() >= since)
+      .map((l) => ({ ...l }));
   }
 
   if (upper.includes('FROM USAGE_LOGS') && upper.includes('GROUP BY PROVIDER')) {
@@ -473,6 +485,9 @@ async function initializeDatabase() {
         input_tokens INT DEFAULT 0,
         output_tokens INT DEFAULT 0,
         total_tokens INT DEFAULT 0,
+        task VARCHAR(30) NOT NULL DEFAULT 'chat',
+        cost_usd DECIMAL(14,6) NULL,
+        estimated TINYINT(1) NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_usage_user (user_id),
         INDEX idx_usage_provider (provider),
@@ -521,6 +536,11 @@ async function initializeDatabase() {
     // Columns added after the first release: add them to tables made by older versions
     await addMissingColumns(connection, 'users', {
       is_guest: 'TINYINT(1) NOT NULL DEFAULT 0',
+    });
+    await addMissingColumns(connection, 'usage_logs', {
+      task: "VARCHAR(30) NOT NULL DEFAULT 'chat'",
+      cost_usd: 'DECIMAL(14,6) NULL',
+      estimated: 'TINYINT(1) NOT NULL DEFAULT 0',
     });
     await addMissingColumns(connection, 'document_chunks', {
       embedding: 'MEDIUMTEXT NULL',

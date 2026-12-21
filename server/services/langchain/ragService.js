@@ -103,13 +103,13 @@ class RagService {
    * Executes the complete RAG pipeline and returns the answer, numbered
    * sources and a citation check of the answer.
    */
-  static async query({ userId = 1, provider = 'openrouter', model, documentId, conversationId, question, k = 4, mode }) {
+  static async query({ userId = 1, provider = 'openrouter', model, documentId, conversationId, question, k = 4, mode, callbacks }) {
     const prepared = await RagService.prepare({ userId, documentId, conversationId, question, k, mode });
     if (prepared.sources.length === 0) {
       return { answer: NO_CONTEXT, sources: [], verification: verifyAnswer('', []), documentId: prepared.documentId };
     }
     const { chain, history } = await RagService.buildChain({ provider, model, conversationId });
-    const answer = await chain.invoke({ context: prepared.context, question: question.trim(), history });
+    const answer = await chain.invoke({ context: prepared.context, question: question.trim(), history }, { callbacks });
     return RagService.finish({ answer, prepared, provider, model });
   }
 
@@ -129,6 +129,7 @@ class RagService {
     onSources = () => {},
     onToken = () => {},
     signal,
+    callbacks,
   }) {
     const prepared = await RagService.prepare({ userId, documentId, conversationId, question, k, mode });
     onSources(prepared.sources, prepared);
@@ -138,7 +139,7 @@ class RagService {
     }
     const { chain, history } = await RagService.buildChain({ provider, model, conversationId });
     let answer = '';
-    const stream = await chain.stream({ context: prepared.context, question: question.trim(), history }, { signal });
+    const stream = await chain.stream({ context: prepared.context, question: question.trim(), history }, { signal, callbacks });
     for await (const piece of stream) {
       if (!piece) continue;
       answer += piece;
