@@ -64,6 +64,41 @@ class RetrieverService {
    */
   async searchSimilarChunks({ documentId, query, k = 4, mode }) {
     const index = await this.getIndexForDocument(documentId);
+    return this.rankIndex({ index, query, k, mode });
+  }
+
+  /**
+   * Searches several documents as one pool, so their chunks compete on equal
+   * terms (one BM25 index and one vector ranking over all of them).
+   * @param {object} args
+   * @param {number[]} args.documentIds
+   * @param {string} args.query
+   * @param {number} [args.k=6]
+   * @param {'hybrid'|'vector'|'keyword'} [args.mode]
+   */
+  async searchAcrossDocuments({ documentIds, query, k = 6, mode }) {
+    const ids = [...new Set((documentIds || []).filter(Boolean))];
+    if (ids.length === 1) return this.searchSimilarChunks({ documentId: ids[0], query, k, mode });
+    const indexes = [];
+    for (const id of ids) {
+      try {
+        indexes.push(await this.getIndexForDocument(id));
+      } catch (e) {
+        // a document with no readable chunks is skipped, the rest still answer
+      }
+    }
+    if (indexes.length === 0) return [];
+    const chunks = indexes.flatMap((ix) => ix.chunks);
+    const pooled = {
+      embeddings: indexes[0].embeddings,
+      chunks,
+      vectors: indexes.flatMap((ix) => ix.vectors),
+      bm25: new Bm25Index(chunks.map((c) => c.content)),
+    };
+    return this.rankIndex({ index: pooled, query, k, mode });
+  }
+
+  async rankIndex({ index, query, k, mode }) {
     const retrievalMode = normalizeMode(mode);
     const queryVector = retrievalMode === 'keyword' ? null : await index.embeddings.embedQuery(query);
 

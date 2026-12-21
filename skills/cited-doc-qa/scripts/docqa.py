@@ -37,7 +37,7 @@ import unicodedata
 import zipfile
 from html.parser import HTMLParser
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 DEFAULT_INDEX = os.path.join(".docqa", "index.json")
 TEXT_EXT = {".txt", ".md", ".markdown", ".rst", ".csv", ".tsv", ".json", ".log", ".yaml", ".yml"}
 HTML_EXT = {".html", ".htm"}

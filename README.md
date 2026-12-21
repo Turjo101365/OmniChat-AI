@@ -80,6 +80,7 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 - **Multi-provider chat:** OpenRouter (GPT-4o, Claude, Gemini, DeepSeek and free models), Hugging Face serverless inference and Botpress, behind one interface.
 - **Model picker:** list each provider's models and switch per conversation.
 - **Document Q&A:** upload PDF, TXT, Markdown, CSV or JSON; answers come from the top matching chunks, with the file and page as sources.
+- **Ask across documents:** send `scope: "all"` or a `documentIds` list and the chunks of every chosen document are ranked as one pool, so an answer can cite a contract and a handbook side by side.
 - **Hybrid search:** BM25 keyword scores and vector similarity fused with Reciprocal Rank Fusion, so exact clause numbers and paraphrases both match; Bangla text is tokenized too.
 - **Saved vectors:** every chunk's embedding is stored in MySQL with the chunk, so a restart reuses them instead of embedding again.
 - **Live citations:** document answers stream in with numbered sources sent first, so each [1] in the text is clickable while it is still being written; a click opens the PDF at the cited page next to the passage the model was given.
@@ -88,12 +89,14 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 - **Grounded prompt:** if the answer is not in the documents, the model is told to say "I could not find the answer to that in the uploaded documents."
 - **LangGraph flow:** classifier, retriever, generator and refiner, with inspectable state per thread.
 - **History:** conversations and messages saved in MySQL, with search and rename.
+- **Export:** download any conversation as Markdown or JSON, with each answer's numbered sources (file and page) and its citation check.
+- **API docs:** an OpenAPI 3.1 description at `/api/openapi.json` and an interactive Swagger page at `/api/docs`; a test fails if a route is added without being described.
 - **Accounts and privacy:** every visitor starts in a private guest session; creating an account keeps its chats and documents. Each user sees only their own conversations and documents, and someone else's id answers 404.
 - **Streaming:** LangChain chat with a streaming endpoint.
 - **Tracing:** optional LangSmith runs and status.
 - **Usage dashboard:** the Usage page shows each user's answers, input and output tokens and cost per day, model and task over 7, 30 or 90 days. Token counts come from the provider (estimated when it reports none); prices come from OpenRouter's model list, `MODEL_PRICES`, or $0 for `:free` models.
 - **Docker:** one image for the app and API, and `docker compose up -d --build` for the app with MySQL.
-- **Agent skill:** `cited-doc-qa` brings the document answering to Claude Code, Codex and Cursor, with a check that every citation and quote matches the file.
+- **Agent skill:** `cited-doc-qa` brings the document answering to Claude Code, Codex and Cursor, with a check that every citation and quote matches the file. It also runs as an MCP server for Claude Desktop, Cursor and VS Code.
 
 ### Endpoints
 
@@ -105,14 +108,16 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 | `GET /api/providers`, `GET /api/providers/{provider}/models` | Providers and their models |
 | `GET/POST /api/conversations`, `GET/PATCH/DELETE /api/conversations/{id}`, `GET /api/conversations/search` | Conversation history |
 | `GET /api/conversations/{id}/messages` | Messages of a conversation |
+| `GET /api/conversations/{id}/export?format=md\|json` | Download a conversation with its sources and citation checks |
 | `POST /api/langchain/chat`, `POST /api/langchain/chat/stream` | LangChain chat with memory, streaming |
 | `POST /api/langchain/documents/upload`, `GET /api/langchain/documents`, `DELETE /api/langchain/documents/{id}` | Document ingestion and management |
-| `POST /api/langchain/rag/query` | Grounded question over the uploaded documents, with numbered sources and a citation check |
+| `POST /api/langchain/rag/query` | Grounded question over one document, a `documentIds` list or `scope: "all"`, with numbered sources and a citation check |
 | `POST /api/langchain/rag/stream` | The same as Server-Sent Events: `sources`, then `token` events, then `done` with the saved message and the check |
 | `GET /api/langchain/documents/{id}/file` | The uploaded file, so the app can open a PDF at a cited page |
 | `POST /api/langgraph/chat`, `GET /api/langgraph/state/{threadId}`, `GET /api/langgraph/topology` | LangGraph agent, state and graph |
 | `GET /api/langsmith/status`, `GET /api/langsmith/runs` | Tracing status and recent runs |
 | `GET /api/usage?days=30` | The signed-in user's tokens and cost: totals, per day, per model, per task |
+| `GET /api/openapi.json`, `GET /api/docs` | OpenAPI 3.1 description of every route above, and an interactive page to try them |
 
 ## Screenshots
 
@@ -232,11 +237,26 @@ flowchart LR
 | Grounding | Prompt rule plus a citation check on every answer | Prompt rule plus `verify`, which rejects unknown citations, quotes not in the cited chunk and uncited claims |
 | Citations | File and page, clickable, opens the PDF page | PDF page, slide number, sheet and cell range, or line range in text and Word files |
 | Files | PDF (OCR for scans), images, TXT, Markdown, CSV, JSON | PDF, Word, PowerPoint, Excel, Markdown, text, HTML, CSV, JSON, YAML |
-| Quality checks | Server tests | 22 unit tests and 17 English, Bangla and spreadsheet retrieval evals |
+| Runs in | The browser | Any agent that reads `SKILL.md`, or any MCP client (Claude Desktop, Cursor, VS Code) through `scripts/mcp_server.py` |
+| Quality checks | Server tests | 28 unit tests (6 for the MCP server) and 17 English, Bangla and spreadsheet retrieval evals |
 
 ```bash
 cp -r skills/cited-doc-qa ~/.claude/skills/       # Claude Code; other agents use their own skills folder
 bash skills/cited-doc-qa/scripts/selftest.sh      # indexes the fictional samples and checks verify
+```
+
+As an MCP server, for example in Claude Desktop's `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "cited-doc-qa": {
+      "command": "python3",
+      "args": ["/path/to/skills/cited-doc-qa/scripts/mcp_server.py"],
+      "env": { "DOCQA_INDEX": "/path/to/your/docs/.docqa/index.json" }
+    }
+  }
+}
 ```
 
 Then ask your agent something like "What does contracts/lease.pdf say about the deposit? Cite the page." A full worked run, including an answer that `verify` rejects, is in [examples/demo.md](skills/cited-doc-qa/examples/demo.md). Details: [skills/cited-doc-qa/README.md](skills/cited-doc-qa/README.md).
@@ -255,12 +275,12 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 
 | Check | Command | Result |
 |---|---|---|
-| Server tests | `cd server && npm test` | 39 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations, prices, token tracking and the usage summary, the end-to-end stand-in model |
+| Server tests | `cd server && npm test` | 49 passed: answers across several documents and blocked access to another user's, Markdown and JSON export, OpenAPI routes matching Express, health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations, prices, token tracking and the usage summary, the end-to-end stand-in model |
 | Server syntax | `node --check` on every file in `server/` | No errors |
 | Frontend build | `npm ci && npm run build` | Pass: 492 kB JavaScript (155 kB gzipped) |
 | Docker image | `docker build .`, then `/api/health` and a guest session | Runs in CI on every push |
 | End-to-end tests | `npm run build && npx playwright install chromium && npm run test:e2e` | 10 Playwright tests in Chromium, desktop and phone size: guest session, dark mode, PDF upload, streamed answer with a clickable citation that opens page 2, citation check, usage page, privacy between two visitors, creating an account. CI runs them with a stand-in model (`E2E_FAKE_MODEL=true`, refused in production) |
-| Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 22 passed |
+| Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 28 passed, including the MCP server over stdio |
 | Skill retrieval evals | `python3 skills/cited-doc-qa/scripts/eval.py` | 17 of 17 found in the top 3, 16 of 17 ranked first (English, Bangla and spreadsheets) |
 | Skill self-test | `bash skills/cited-doc-qa/scripts/selftest.sh` | Pass |
 
@@ -323,6 +343,7 @@ Settings come from `.env`; see `.env.example`.
 | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` | `local`, `text-embedding-3-small` | `local` uses the built-in 384-dimension vectorizer; `openrouter` uses OpenRouter embeddings |
 | `CHUNK_SIZE`, `CHUNK_OVERLAP` | `1000`, `200` | Document chunking |
 | `RETRIEVAL_MODE` | `hybrid` | `hybrid`, `vector` or `keyword` |
+| `RAG_MAX_DOCUMENTS` | `20` | Most documents one answer searches with `scope: "all"` or `documentIds` |
 | `OCR_ENABLED`, `OCR_LANGS` | `true`, `eng` | OCR for scanned PDFs and images; `eng+ben` adds Bangla |
 | `OCR_MIN_CHARS`, `OCR_MAX_PAGES` | `25`, `30` | A PDF page with less text than this is OCRed; at most this many pages per upload |
 | `CLIENT_URL` | `http://localhost:5173` | Allowed origin |

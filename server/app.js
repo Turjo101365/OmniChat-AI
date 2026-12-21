@@ -111,6 +111,11 @@ app.get('/api/health', async (req, res) => {
 });
 
 // API Routes
+// API description and interactive docs
+const { spec: openapiSpec, DOCS_HTML } = require('./docs/openapi');
+app.get('/api/openapi.json', (req, res) => res.json(openapiSpec));
+app.get('/api/docs', (req, res) => res.type('html').send(DOCS_HTML));
+
 app.use('/api/auth', authRoutes);
 app.use('/api/usage', usageRoutes);
 app.use('/api/chat', chatRoutes);

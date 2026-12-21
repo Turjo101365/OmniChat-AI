@@ -23,6 +23,9 @@ router.patch('/:id', conversationController.update);
 // Delete conversation
 router.delete('/:id', conversationController.delete);
 
+// Download a conversation with its sources (?format=md or json)
+router.get('/:id/export', conversationController.exportConversation);
+
 // Get messages for conversation
 router.get('/:id/messages', conversationController.getMessages);
 

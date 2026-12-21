@@ -7,6 +7,7 @@ const DocumentService = require('./documentService');
 const { verifyAnswer } = require('./verifyService');
 const { ownedDocument } = require('../../utils/access');
 
+const MAX_DOCUMENTS = parseInt(process.env.RAG_MAX_DOCUMENTS || '20', 10);
 const NO_CONTEXT = 'No relevant context could be found in the uploaded documents to answer your question.';
 
 class RagService {
@@ -14,31 +15,38 @@ class RagService {
    * Finds the document, retrieves the best chunks and numbers them as sources.
    * Chunks from the same page share one number, so a page is listed once.
    */
-  static async prepare({ userId = 1, documentId, conversationId, question, k = 4, mode }) {
+  static async prepare({ userId = 1, documentId, documentIds, scope, conversationId, question, k, mode }) {
     if (!question || !question.trim()) {
       throw new Error('A question is required for RAG document query.');
     }
 
-    // If no documentId was specified, pick the most recent document for the conversation or user
-    let targetDocId = documentId;
-    if (targetDocId) {
-      await ownedDocument(targetDocId, userId);
+    // Which documents: an explicit list, all of the user's documents, one
+    // document, or else the most recent one for the conversation or user
+    let targetIds = [];
+    if (Array.isArray(documentIds) && documentIds.length > 0) {
+      targetIds = [...new Set(documentIds.map((id) => parseInt(id, 10)).filter(Boolean))].slice(0, MAX_DOCUMENTS);
+      for (const id of targetIds) await ownedDocument(id, userId);
+    } else if (scope === 'all') {
+      const docs = await DocumentService.listDocuments(userId, conversationId);
+      targetIds = docs.slice(0, MAX_DOCUMENTS).map((d) => d.id);
+    } else if (documentId) {
+      await ownedDocument(documentId, userId);
+      targetIds = [documentId];
     } else {
       const docs = await DocumentService.listDocuments(userId, conversationId);
-      if (docs.length === 0) {
-        const err = new Error('No uploaded documents found. Please upload a PDF or text document first.');
-        err.status = 400;
-        throw err;
-      }
-      targetDocId = docs[0].id;
+      if (docs[0]) targetIds = [docs[0].id];
+    }
+    if (targetIds.length === 0) {
+      const err = new Error('No uploaded documents found. Please upload a PDF or text document first.');
+      err.status = 400;
+      throw err;
     }
 
-    const relevantChunks = await retrieverService.searchSimilarChunks({
-      documentId: targetDocId,
-      query: question,
-      k,
-      mode,
-    });
+    const multi = targetIds.length > 1;
+    const relevantChunks = multi
+      ? await retrieverService.searchAcrossDocuments({ documentIds: targetIds, query: question, k: k || 6, mode })
+      : await retrieverService.searchSimilarChunks({ documentId: targetIds[0], query: question, k: k || 4, mode });
+    const targetDocId = targetIds[0];
 
     const sources = [];
     const byPage = new Map();
@@ -69,6 +77,7 @@ class RagService {
 
     return {
       documentId: targetDocId,
+      documentIds: targetIds,
       sources,
       context,
       retrievalMode: relevantChunks[0]?.retrieval?.mode,
@@ -93,6 +102,7 @@ class RagService {
       sources: prepared.sources,
       verification: verifyAnswer(text, prepared.sources),
       documentId: prepared.documentId,
+      documentIds: prepared.documentIds,
       retrievalMode: prepared.retrievalMode,
       provider,
       model,
@@ -103,8 +113,8 @@ class RagService {
    * Executes the complete RAG pipeline and returns the answer, numbered
    * sources and a citation check of the answer.
    */
-  static async query({ userId = 1, provider = 'openrouter', model, documentId, conversationId, question, k = 4, mode, callbacks }) {
-    const prepared = await RagService.prepare({ userId, documentId, conversationId, question, k, mode });
+  static async query({ userId = 1, provider = 'openrouter', model, documentId, documentIds, scope, conversationId, question, k, mode, callbacks }) {
+    const prepared = await RagService.prepare({ userId, documentId, documentIds, scope, conversationId, question, k, mode });
     if (prepared.sources.length === 0) {
       return { answer: NO_CONTEXT, sources: [], verification: verifyAnswer('', []), documentId: prepared.documentId };
     }
@@ -122,16 +132,18 @@ class RagService {
     provider = 'openrouter',
     model,
     documentId,
+    documentIds,
+    scope,
     conversationId,
     question,
-    k = 4,
+    k,
     mode,
     onSources = () => {},
     onToken = () => {},
     signal,
     callbacks,
   }) {
-    const prepared = await RagService.prepare({ userId, documentId, conversationId, question, k, mode });
+    const prepared = await RagService.prepare({ userId, documentId, documentIds, scope, conversationId, question, k, mode });
     onSources(prepared.sources, prepared);
     if (prepared.sources.length === 0) {
       onToken(NO_CONTEXT);
