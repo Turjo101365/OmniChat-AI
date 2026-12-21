@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in OmniChat AI or the cited-doc-qa skill does not work as expected
+labels: [bug]
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Web app (frontend)
+        - Server / API
+        - Document answers (RAG)
+        - cited-doc-qa skill
+        - Docs
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Upload a PDF with ...
+        2. Ask ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "OS, Node or Python version, provider and model"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error messages
+      description: Remove API keys and personal data before pasting.
+      render: text
