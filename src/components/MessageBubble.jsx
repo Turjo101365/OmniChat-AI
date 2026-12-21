@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Copy, Check, RotateCcw, FileText } from 'lucide-react';
+import { Copy, Check, RotateCcw, FileText, ShieldCheck, ShieldAlert, Square } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import { getProviderBadgeInfo, formatModelName, formatDate } from '../utils/helpers';
 import { Mark } from './Logo';
+import SourceViewer from './SourceViewer';
 
 function useCopy() {
   const [copied, setCopied] = useState(false);
@@ -45,6 +46,17 @@ function CodeBlock({ children, className }) {
   );
 }
 
+/** Turns [1] and [1, 2] into links the markdown renderer shows as citation chips. */
+export function linkCitations(text, sources) {
+  if (!sources?.length) return text;
+  const known = new Set(sources.map((s, i) => s.n ?? i + 1));
+  return String(text || '').replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (match, ids) => {
+    const nums = ids.split(',').map((x) => parseInt(x.trim(), 10));
+    if (!nums.every((n) => known.has(n))) return match;
+    return nums.map((n) => `[\\[${n}\\]](#cite-${n})`).join('');
+  });
+}
+
 const markdownComponents = {
   // react-markdown v9 no longer passes `inline`: fenced blocks arrive wrapped in <pre>.
   pre({ children }) {
@@ -63,8 +75,7 @@ const markdownComponents = {
   },
 };
 
-function Sources({ sources }) {
-  const [open, setOpen] = useState(null);
+function Sources({ sources, onOpen }) {
   return (
     <div className="mt-5 rounded-xl border border-rule bg-soft/60 p-3">
       <p className="label !text-[10px]">Sources</p>
@@ -72,39 +83,98 @@ function Sources({ sources }) {
         {sources.map((src, idx) => (
           <button
             key={idx}
-            onClick={() => setOpen(open === idx ? null : idx)}
-            aria-expanded={open === idx}
-            disabled={!src.snippet}
-            className={`chip max-w-full transition ${
-              open === idx
-                ? 'border-accent bg-accent text-paper'
-                : 'border-accent/25 bg-accent-soft text-accent-ink hover:border-accent/50'
-            } disabled:cursor-default`}
-            title={src.snippet ? 'Show the quoted passage' : undefined}
+            onClick={() => onOpen({ ...src, n: src.n ?? idx + 1 })}
+            className="chip max-w-full border-accent/25 bg-accent-soft text-accent-ink transition hover:border-accent/50"
+            title={/\.pdf$/i.test(src.document || '') ? `Open page ${src.page}` : 'Show the passage'}
           >
-            <span className="font-mono">[{idx + 1}]</span>
+            <span className="font-mono">[{src.n ?? idx + 1}]</span>
             <FileText className="h-3 w-3 shrink-0" />
             <span className="truncate">{src.document}</span>
             {src.page != null && <span className="shrink-0 opacity-80">· p.{src.page}</span>}
+            {src.ocr && <span className="shrink-0 opacity-70">· OCR</span>}
           </button>
         ))}
       </div>
-      {open != null && sources[open]?.snippet && (
-        <blockquote className="mt-3 border-l-2 border-accent pl-3 text-[13px] leading-6 text-mute animate-rise">
-          “{sources[open].snippet}”
-        </blockquote>
+    </div>
+  );
+}
+
+const PROBLEM_TEXT = {
+  uncited: 'has no citation',
+  unknown_citation: 'cites a source that was not given',
+  quote_not_found: 'quotes words that are not in the cited source',
+  quote_without_citation: 'quotes without a citation',
+  weak_support: 'shares few words with its cited source',
+};
+
+function Verification({ verification }) {
+  const [open, setOpen] = useState(false);
+  if (!verification || verification.status === 'unchecked') return null;
+  const ok = verification.status === 'verified';
+  const Icon = ok ? ShieldCheck : ShieldAlert;
+  return (
+    <div className={`mt-3 rounded-xl border px-3 py-2 text-[13px] ${ok ? 'border-ok/25 bg-ok-soft text-ok' : 'border-warn/25 bg-warn-soft text-warn'}`}>
+      <button
+        onClick={() => !ok && setOpen(!open)}
+        aria-expanded={ok ? undefined : open}
+        className={`flex w-full items-center gap-2 text-left ${ok ? 'cursor-default' : ''}`}
+      >
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="font-medium">
+          {ok
+            ? `Citations checked: ${verification.supportedSentences} of ${verification.checkedSentences} statements match their sources`
+            : `Check the citations: ${verification.problems.length} problem${verification.problems.length === 1 ? '' : 's'} found`}
+        </span>
+      </button>
+      {open && !ok && (
+        <ul className="mt-2 space-y-1.5 border-t border-warn/20 pt-2 text-[12.5px] leading-5">
+          {verification.problems.map((p, i) => (
+            <li key={i}>
+              <span className="text-ink/80">“{p.sentence}”</span> {PROBLEM_TEXT[p.type] || p.type}
+              {p.detail && p.type !== 'uncited' ? <span className="font-mono text-[11px]"> ({p.detail})</span> : null}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
 
 export default function MessageBubble({ message, isLastMessage }) {
-  const { regenerateLastResponse, loading } = useChat();
+  const { regenerateLastResponse, loading, stopStreaming } = useChat();
   const [copied, copy] = useCopy();
 
+  const [viewing, setViewing] = useState(null);
   const isUser = message.role === 'user';
   const badge = getProviderBadgeInfo(message.provider);
   const sources = message.sources?.length ? message.sources : message.token_usage?.sources || [];
+  const verification = message.verification || message.token_usage?.verification;
+
+  const components = useMemo(
+    () => ({
+      ...markdownComponents,
+      a({ href, children }) {
+        const cite = /^#cite-(\d+)$/.exec(href || '');
+        if (cite) {
+          const n = parseInt(cite[1], 10);
+          const src = sources.find((x, i) => (x.n ?? i + 1) === n);
+          return (
+            <button
+              type="button"
+              onClick={() => src && setViewing({ ...src, n })}
+              className="mx-0.5 inline-flex -translate-y-px items-center rounded-md border border-accent/25 bg-accent-soft px-1 font-mono text-[11px] leading-[18px] text-accent-ink no-underline transition hover:border-accent/60"
+              title={src ? `${src.document}, page ${src.page}` : undefined}
+              aria-label={src ? `Source ${n}: ${src.document}, page ${src.page}` : `Source ${n}`}
+            >
+              {n}
+            </button>
+          );
+        }
+        return markdownComponents.a({ href, children });
+      },
+    }),
+    [sources]
+  );
   const tokens = message.token_usage?.totalTokens || message.token_usage?.total_tokens;
 
   if (isUser) {
@@ -148,12 +218,25 @@ export default function MessageBubble({ message, isLastMessage }) {
         </div>
 
         <div className="md">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-            {message.content}
-          </ReactMarkdown>
+          {message.streaming && !message.content ? (
+            <p className="text-[14px] text-mute">{sources.length ? 'Writing the answer…' : 'Finding the right pages…'}</p>
+          ) : (
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+              {linkCitations(message.content, sources)}
+            </ReactMarkdown>
+          )}
         </div>
 
-        {sources.length > 0 && <Sources sources={sources} />}
+        {message.streaming && (
+          <button onClick={stopStreaming} className="btn-ghost mt-2 px-2.5 py-1 text-xs">
+            <Square className="h-3 w-3" />
+            Stop
+          </button>
+        )}
+
+        {!message.streaming && <Verification verification={verification} />}
+        {sources.length > 0 && <Sources sources={sources} onOpen={setViewing} />}
+        <SourceViewer source={viewing} onClose={() => setViewing(null)} />
 
         <div className="mt-2 flex items-center gap-1 text-faint opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
           <button

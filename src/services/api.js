@@ -1,11 +1,23 @@
 import axios from 'axios';
 
+export const API_BASE = import.meta.env.VITE_API_URL || '/api';
+
+/** Headers every request carries (the sign-in token is added here). */
+export function authHeaders() {
+  return {};
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: API_BASE,
   headers: {
     'Content-Type': 'application/json',
   },
   timeout: 60000,
+});
+
+api.interceptors.request.use((cfg) => {
+  cfg.headers = { ...(cfg.headers || {}), ...authHeaders() };
+  return cfg;
 });
 
 // Response interceptor for consistent error extraction
@@ -20,6 +32,31 @@ api.interceptors.response.use(
     return Promise.reject(new Error(errorMsg));
   }
 );
+
+/**
+ * Reads a Server-Sent Events response and calls onEvent with each JSON event.
+ */
+async function readEventStream(res, onEvent) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut;
+    while ((cut = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      const data = block
+        .split('\n')
+        .filter((l) => l.startsWith('data:'))
+        .map((l) => l.slice(5).trimStart())
+        .join('\n');
+      if (data) onEvent(JSON.parse(data));
+    }
+  }
+}
 
 export const apiService = {
   // System Health
@@ -77,6 +114,36 @@ export const apiService = {
 
   deleteDocument: (id) =>
     api.delete(`/langchain/documents/${id}`),
+
+  /**
+   * Streams a document answer: a 'sources' event, 'token' events, then 'done'
+   * (or 'error'). Resolves when the stream ends.
+   */
+  streamRag: async ({ provider, model, conversationId, message, documentId, mode }, onEvent, signal) => {
+    const res = await fetch(`${API_BASE}/langchain/rag/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ provider, model, conversationId, message, documentId, mode }),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      let msg = `Request failed (${res.status})`;
+      try {
+        msg = (await res.json()).error || msg;
+      } catch {
+        /* not JSON */
+      }
+      throw new Error(msg);
+    }
+    await readEventStream(res, onEvent);
+  },
+
+  /** The uploaded file as a Blob, to open a PDF at a cited page. */
+  getDocumentFile: async (id) => {
+    const res = await fetch(`${API_BASE}/langchain/documents/${id}/file`, { headers: authHeaders() });
+    if (!res.ok) throw new Error(res.status === 404 ? 'The original file is no longer on the server.' : `Could not open the file (${res.status}).`);
+    return res.blob();
+  },
 
   queryRag: ({ provider, model, documentId, conversationId, question }) =>
     api.post('/langchain/rag/query', {
