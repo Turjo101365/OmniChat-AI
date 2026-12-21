@@ -158,7 +158,15 @@ export function ChatProvider({ children }) {
       const res = await apiService.uploadDocument(formData);
       if (res.success) {
         await fetchDocuments();
-        setActiveDocument(res.data);
+        // The upload response uses camelCase fields; map it to the shape of a listed document
+        const d = res.data || {};
+        setActiveDocument({
+          ...d,
+          id: d.id ?? d.documentId,
+          filename: d.filename,
+          original_filename: d.original_filename ?? d.originalFilename ?? d.filename,
+          file_size: d.file_size ?? file.size,
+        });
         return res.data;
       }
     } catch (err) {

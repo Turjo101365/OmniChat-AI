@@ -22,7 +22,7 @@ export default function ProviderSelector() {
       onChange={setSelectedProvider}
       title={ready ? 'Provider key is set on the server' : 'Set this provider’s key in the server .env to use it'}
       leading={<span className={`h-2 w-2 rounded-full ${ready ? 'bg-ok' : 'bg-warn'}`} />}
-      selectClassName="max-w-[180px]"
+      selectClassName="max-w-[240px]"
     >
       {list.map((p) => (
         <option key={p.id} value={p.id}>
