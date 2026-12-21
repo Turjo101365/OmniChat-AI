@@ -3,14 +3,15 @@ services:
     name: omnichat-ai
     env: node
     plan: free
-    buildCommand: npm run build
+    region: singapore
+    buildCommand: npm run render-build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
       - key: CLIENT_URL
-        value: https://omnichat-ai.onrender.com
+        value: https://omnichat-ai-s56a.onrender.com
       - key: OPENROUTER_API_KEY
         sync: false
       - key: HF_TOKEN
