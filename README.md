@@ -20,6 +20,7 @@
   <img src="https://img.shields.io/badge/agent%20skill-cited--doc--qa-D97757" alt="Agent skill cited-doc-qa">
   <img src="https://img.shields.io/badge/app-live%20on%20Render-46E3B7?logo=render&logoColor=black" alt="Live on Render">
   <img src="https://github.com/Turjo101365/OmniChat-AI/actions/workflows/ci.yml/badge.svg" alt="CI">
+  <img src="https://img.shields.io/github/v/release/Turjo101365/OmniChat-AI" alt="Latest release">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 </p>
 
@@ -53,6 +54,7 @@
 - [Limitations](#limitations)
 - [Security and privacy](#security-and-privacy)
 - [AI disclosure](#ai-disclosure)
+- [Contributing](#contributing)
 - [Credits](#credits)
 - [Team](#team)
 
@@ -102,7 +104,7 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 
 ## Screenshots
 
-Every page, one picture each. Captured from a local run of the front end; no provider keys were configured, so no replies are shown.
+Every page, one picture each, captured before the December 2026 redesign from a local run with no provider keys, so no replies are shown. New screenshots of the redesigned interface are still to come.
 
 <table>
 <tr><td width="50%" valign="top"><img src="docs/screens/pages/home.webp" alt="Landing"><br><sub><b>Landing</b></sub></td><td width="50%" valign="top"><img src="docs/screens/pages/features.webp" alt="Features"><br><sub><b>Features</b></sub></td></tr>
@@ -321,6 +323,18 @@ Settings come from `.env`; see `.env.example`.
 ## AI disclosure
 
 - **Claude Code (Anthropic):** built the `cited-doc-qa` agent skill and rewrote this README in December 2026, directed by the author.
+
+## Contributing
+
+Bug reports, fixes and new provider integrations are welcome.
+
+| | |
+|---|---|
+| **Start here** | [CONTRIBUTING.md](CONTRIBUTING.md): setup, the checks CI runs, and guidelines |
+| **Report a bug or idea** | [Issue forms](https://github.com/Turjo101365/OmniChat-AI/issues/new/choose) |
+| **Security problem** | [SECURITY.md](SECURITY.md): report privately, not in a public issue |
+| **Conduct** | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
+| **What changed** | [CHANGELOG.md](CHANGELOG.md) |
 
 ## Credits
 
