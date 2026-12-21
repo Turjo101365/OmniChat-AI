@@ -1,367 +1,340 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Sparkles,
   ArrowRight,
-  Bot,
-  Globe,
+  Github,
+  KeyRound,
+  History,
+  Code2,
+  Gauge,
+  Network,
+  Puzzle,
+  FileText,
+  Search,
+  Quote,
   Database,
-  Shield,
-  Layers,
-  Cpu,
-  CheckCircle2,
-  Terminal,
-  Zap,
 } from 'lucide-react';
-import Navbar from '../components/Navbar';
+import Navbar, { REPO_URL } from '../components/Navbar';
+import Logo, { Mark } from '../components/Logo';
 import { useChat } from '../hooks/useChat';
+import { getProviderBadgeInfo } from '../utils/helpers';
+
+const PROVIDER_CARDS = [
+  {
+    id: 'langgraph',
+    text: 'A four-step agent: it classifies your message, retrieves from your documents when needed, writes, then refines the answer.',
+    endpoint: '/api/langgraph/chat',
+    always: true,
+  },
+  {
+    id: 'openrouter',
+    text: 'One gateway to GPT-4o, Claude, Gemini, DeepSeek and free open-weight models, with token use saved per message.',
+    endpoint: '/api/chat/openrouter',
+    key: 'OPENROUTER_API_KEY',
+  },
+  {
+    id: 'huggingface',
+    text: 'Hugging Face inference for Llama 3, Mistral, Qwen 2.5 and Phi models, called from the server.',
+    endpoint: '/api/chat/huggingface',
+    key: 'HF_API_KEY',
+  },
+  {
+    id: 'botpress',
+    text: 'Botpress Cloud bots with their own flows and knowledge base, in the same chat window.',
+    endpoint: '/api/chat/botpress',
+    key: 'BOTPRESS_BOT_ID',
+  },
+];
+
+const STEPS = [
+  {
+    n: '01',
+    Icon: FileText,
+    title: 'Upload a file',
+    text: 'PDF, TXT or Markdown. The text is split into 1,000-character chunks that overlap by 200, then indexed.',
+  },
+  {
+    n: '02',
+    Icon: Search,
+    title: 'Ask a question',
+    text: 'The four chunks closest to your question are pulled from the index and handed to the model you picked.',
+  },
+  {
+    n: '03',
+    Icon: Quote,
+    title: 'Read the sources',
+    text: 'The model may answer only from those chunks. Each answer lists the file and page it came from.',
+  },
+];
+
+const FEATURES = [
+  { Icon: KeyRound, title: 'Keys stay on the server', text: 'The browser only talks to the Express backend. Provider keys live in its environment, and errors are cleaned before they reach you.' },
+  { Icon: History, title: 'History you can search', text: 'Conversations and messages are saved in MySQL, with search, rename and delete from the sidebar.' },
+  { Icon: Network, title: 'LangGraph flow', text: 'Classifier, retriever, generator and refiner run as a graph, and the state of each thread can be inspected.' },
+  { Icon: Code2, title: 'Markdown and code', text: 'Tables, lists and fenced code render properly, and every code block has its own copy button.' },
+  { Icon: Gauge, title: 'Rate limits built in', text: 'Separate limits for the API and for chat keep one client from flooding the providers.' },
+  { Icon: Puzzle, title: 'Room for more providers', text: 'Each provider is its own module behind a provider manager, so Gemini, Groq or Ollama can slot in beside them.' },
+];
+
+const STACK = ['React 18', 'Vite', 'Tailwind CSS', 'Express', 'LangChain.js', 'LangGraph', 'MySQL 8', 'LangSmith'];
+
+function StatusPill({ ready, keyName }) {
+  return ready ? (
+    <span className="chip border-ok/25 bg-ok-soft text-ok">
+      <span className="h-1.5 w-1.5 rounded-full bg-ok" />
+      Ready
+    </span>
+  ) : (
+    <span className="chip border-warn/25 bg-warn-soft text-warn" title={keyName ? `Set ${keyName} on the server` : undefined}>
+      <span className="h-1.5 w-1.5 rounded-full bg-warn" />
+      Needs a key
+    </span>
+  );
+}
+
+// An illustration of a cited answer. It is labelled as one on screen.
+function SampleChat() {
+  return (
+    <figure className="relative">
+      <div className="absolute -inset-3 -z-10 rounded-[28px] bg-accent/10 blur-2xl" aria-hidden="true" />
+      <div className="overflow-hidden rounded-3xl border border-rule-strong bg-panel shadow-lift">
+        <div className="flex items-center justify-between gap-3 border-b border-rule px-5 py-3">
+          <span className="label">Sample · RAG mode</span>
+          <span className="chip truncate border-rule-strong bg-soft text-mute">
+            <FileText className="h-3 w-3 shrink-0" /> vendor-agreement.pdf
+          </span>
+        </div>
+
+        <div className="space-y-5 px-5 py-6">
+          <div className="flex justify-end">
+            <p className="max-w-[85%] rounded-2xl rounded-br-md bg-bubble px-4 py-2.5 text-sm text-bubble-ink">
+              How long do we have to ask for a refund?
+            </p>
+          </div>
+
+          <div className="flex gap-3">
+            <Mark size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm leading-6 text-ink">
+                You have <strong>30 days</strong> from delivery to ask for a refund
+                <sup className="ml-0.5 font-mono text-[10px] text-accent">[1]</sup>. Approved refunds are paid within 14
+                business days<sup className="ml-0.5 font-mono text-[10px] text-accent">[2]</sup>.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {[3, 4].map((page, i) => (
+                  <span key={page} className="chip border-accent/25 bg-accent-soft text-accent-ink">
+                    <span className="font-mono">[{i + 1}]</span> vendor-agreement.pdf · p.{page}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-rule bg-soft/60 px-5 py-3">
+          <div className="flex items-center justify-between rounded-xl border border-rule-strong bg-panel px-3.5 py-2.5 text-sm text-faint">
+            Ask about your documents…
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-ink text-paper">
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </div>
+        </div>
+      </div>
+      <figcaption className="mt-3 text-center font-mono text-[11px] text-faint">
+        Illustration. Real answers depend on the file you upload.
+      </figcaption>
+    </figure>
+  );
+}
+
+function SectionHead({ label, title, text }) {
+  return (
+    <div className="max-w-2xl">
+      <p className="label !text-accent">{label}</p>
+      <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{title}</h2>
+      {text && <p className="mt-3 text-base leading-7 text-mute">{text}</p>}
+    </div>
+  );
+}
 
 export default function Home() {
   const { providers } = useChat();
-
-  const isOpenRouterConfigured = providers.find((p) => p.id === 'openrouter')?.configured;
-  const isHFConfigured = providers.find((p) => p.id === 'huggingface')?.configured;
-  const isBotpressConfigured = providers.find((p) => p.id === 'botpress')?.configured;
+  const isReady = (id) => providers.find((p) => p.id === id)?.configured;
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="relative min-h-screen overflow-x-clip bg-paper text-ink">
+      {/* Hero background: the banner's grid and one soft indigo light */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[760px] overflow-hidden" aria-hidden="true">
+        <div className="grid-field absolute inset-0" />
+        <div className="absolute -top-40 right-[-10%] h-[520px] w-[520px] rounded-full bg-accent/10 blur-3xl" />
+      </div>
+
       <Navbar />
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden pt-16 pb-20 px-4 sm:px-6 lg:px-8 border-b border-gray-100 bg-gradient-to-b from-blue-50/50 via-white to-white">
-        <div className="max-w-5xl mx-auto text-center">
-          {/* Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-100/80 text-blue-700 text-xs font-semibold mb-6 border border-blue-200 shadow-2xs">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Next-Generation Multi-Provider AI Architecture</span>
+      {/* Hero */}
+      <section className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-10 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:pb-28 lg:pt-20">
+          <div className="animate-rise">
+            <p className="inline-flex items-center rounded-md border border-ink/70 px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink">
+              Multi-provider chat · LangChain.js RAG
+            </p>
+            <h1 className="mt-6 font-display text-[44px] font-semibold leading-[1.02] tracking-[-0.025em] text-ink sm:text-6xl lg:text-[68px]">
+              One chat window.
+              <br />
+              Any model.
+              <br />
+              <span className="italic text-accent">Your documents.</span>
+            </h1>
+            <p className="mt-6 max-w-xl text-lg leading-8 text-mute">
+              Talk to OpenRouter, Hugging Face, Botpress or a LangGraph agent from one place. Provider keys stay on the
+              server, and answers about your files cite the page they came from.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link to="/chat" className="btn-primary group px-5 py-3">
+                Start chatting
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </Link>
+              <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="btn-ghost px-5 py-3">
+                <Github className="h-4 w-4" />
+                View the source
+              </a>
+            </div>
+            <dl className="mt-10 grid max-w-md grid-cols-3 gap-6 border-t border-rule pt-6">
+              {[
+                ['4', 'providers'],
+                ['Top 4', 'chunks per answer'],
+                ['MIT', 'licence'],
+              ].map(([value, name]) => (
+                <div key={name} className="flex flex-col-reverse">
+                  <dt className="mt-0.5 text-xs text-mute">{name}</dt>
+                  <dd className="font-display text-2xl font-semibold text-ink">{value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-gray-900 tracking-tight leading-tight sm:leading-none">
-            One Unified Platform. <br className="hidden sm:inline" />
-            <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-              Any AI Model You Choose.
-            </span>
-          </h1>
+          <div className="animate-rise [animation-delay:120ms]">
+            <SampleChat />
+          </div>
+        </section>
 
-          <p className="mt-6 text-base sm:text-lg text-gray-600 max-w-2xl mx-auto leading-relaxed">
-            Experience complete flexibility. Switch between Hugging Face Inference, OpenRouter gateway models, and Botpress autonomous bots with seamless MySQL history and zero-leak security.
-          </p>
+      {/* Providers */}
+      <section className="relative border-t border-rule bg-panel/60">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+          <SectionHead
+            label="Providers"
+            title="Pick a provider for each conversation"
+            text="The status on each card is read from your server, so you can see which keys are set."
+          />
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {PROVIDER_CARDS.map((card) => {
+              const info = getProviderBadgeInfo(card.id);
+              const Icon = info.Icon;
+              return (
+                <article
+                  key={card.id}
+                  className="flex flex-col rounded-2xl border border-rule-strong bg-panel p-5 transition hover:-translate-y-0.5 hover:shadow-card"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-rule bg-soft text-ink">
+                      <Icon className="h-5 w-5" strokeWidth={1.8} />
+                    </span>
+                    <StatusPill ready={card.always || isReady(card.id)} keyName={card.key} />
+                  </div>
+                  <h3 className="mt-5 text-base font-semibold text-ink">{info.label}</h3>
+                  <p className="mt-2 flex-1 text-sm leading-6 text-mute">{card.text}</p>
+                  <p className="mt-5 border-t border-rule pt-3 font-mono text-[11px] text-faint">{card.endpoint}</p>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
-            <Link
-              to="/chat"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm shadow-sm shadow-blue-500/30 hover:shadow-md transition-all group"
-            >
-              <span>Start Chatting</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+      {/* How cited answers work */}
+      <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+        <SectionHead
+          label="Document Q&A"
+          title="How a cited answer is made"
+          text="Switch to LangChain mode, pick the RAG task and upload a file. Three steps run on the server."
+        />
+        <ol className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-rule-strong bg-rule-strong md:grid-cols-3">
+          {STEPS.map(({ n, Icon, title, text }) => (
+            <li key={n} className="bg-panel p-6">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-sm text-accent">{n}</span>
+                <Icon className="h-5 w-5 text-faint" strokeWidth={1.8} />
+              </div>
+              <h3 className="mt-6 font-display text-xl font-semibold text-ink">{title}</h3>
+              <p className="mt-2 text-sm leading-6 text-mute">{text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Features */}
+      <section className="border-t border-rule bg-panel/60">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+          <SectionHead label="Under the hood" title="Built to run, not only to demo" />
+          <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map(({ Icon, title, text }) => (
+              <div key={title} className="border-t border-rule-strong pt-5">
+                <Icon className="h-5 w-5 text-accent" strokeWidth={1.8} />
+                <h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>
+                <p className="mt-2 text-sm leading-6 text-mute">{text}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-14 flex flex-wrap items-center gap-2">
+            <span className="label mr-2">Stack</span>
+            {STACK.map((s) => (
+              <span key={s} className="rounded-md border border-rule-strong bg-panel px-2.5 py-1 font-mono text-xs text-ink">
+                {s}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Closing call to action */}
+      <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+        <div className="relative overflow-hidden rounded-3xl bg-[#1f2059] px-6 py-14 text-center text-white sm:px-12">
+          <div
+            className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:40px_40px]"
+            aria-hidden="true"
+          />
+          <div className="relative">
+            <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">Bring a question and a file.</h2>
+            <p className="mx-auto mt-3 max-w-lg text-base leading-7 text-white/75">
+              Start with any provider. You can switch models in the middle of a conversation.
+            </p>
+            <Link to="/chat" className="btn mt-8 bg-white px-5 py-3 text-[#151635] hover:bg-white/90">
+              Open the chat
+              <ArrowRight className="h-4 w-4" />
             </Link>
-            <a
-              href="http://localhost:8090"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-gray-50 text-gray-700 font-medium text-sm border border-gray-200 transition-colors shadow-2xs"
-            >
-              <Database className="w-4 h-4 text-emerald-600" />
-              <span>Launch phpMyAdmin</span>
-            </a>
           </div>
-        </div>
-      </section>
-
-      {/* Supported AI Providers Section */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full">
-        <div className="text-center mb-12">
-          <h2 className="text-xs font-bold text-blue-600 uppercase tracking-widest">
-            Provider Abstraction Layer
-          </h2>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-gray-900">
-            Supported AI Providers
-          </p>
-          <p className="mt-2 text-sm text-gray-500 max-w-lg mx-auto">
-            Interact with real model endpoints through our secure backend proxy architecture.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {/* LangGraph Agent Card */}
-          <div className="p-6 rounded-2xl border border-gray-200/90 bg-white hover:border-purple-300 hover:shadow-sm transition-all flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100 text-2xl">
-                  🕸️
-                </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse"></span>
-                  Active & Traced
-                </span>
-              </div>
-              <h3 className="text-lg font-bold text-gray-900">LangGraph Agent</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                Stateful multi-node agent with intelligent routing, RAG retrieval, multi-step reasoning, and full end-to-end tracing in LangSmith ("OmniChat AI").
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-gray-100">
-              <span className="text-[11px] font-mono text-gray-400">Endpoint: /api/langgraph/chat</span>
-            </div>
-          </div>
-
-          {/* OpenRouter Card */}
-          <div className="p-6 rounded-2xl border border-gray-200/90 bg-white hover:border-emerald-300 hover:shadow-sm transition-all flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 text-2xl">
-                  🌐
-                </div>
-                {isOpenRouterConfigured ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    Active & Ready
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-gray-400 bg-gray-100 px-2.5 py-1 rounded-full">
-                    Needs Key
-                  </span>
-                )}
-              </div>
-              <h3 className="text-lg font-bold text-gray-900">OpenRouter</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                Universal gateway offering unified access to OpenAI GPT-4o, Anthropic Claude 3.5, Google Gemini 2.0, DeepSeek V3, and free open-weights models with automated token tracking.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-gray-100">
-              <span className="text-[11px] font-mono text-gray-400">Endpoint: /api/chat/openrouter</span>
-            </div>
-          </div>
-
-          {/* Hugging Face Card */}
-          <div className="p-6 rounded-2xl border border-gray-200/90 bg-white hover:border-amber-300 hover:shadow-sm transition-all flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100 text-2xl">
-                  🤗
-                </div>
-                {isHFConfigured ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    Configured
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
-                    Add HF_API_KEY
-                  </span>
-                )}
-              </div>
-              <h3 className="text-lg font-bold text-gray-900">Hugging Face</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                Connect directly to Hugging Face Inference Providers running Llama-3.2-3B, Llama-3.1-8B, Mistral-7B-v0.3, Qwen2.5-72B, and Phi-3.5-mini.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-gray-100">
-              <span className="text-[11px] font-mono text-gray-400">Endpoint: /api/chat/huggingface</span>
-            </div>
-          </div>
-
-          {/* Botpress Card */}
-          <div className="p-6 rounded-2xl border border-gray-200/90 bg-white hover:border-blue-300 hover:shadow-sm transition-all flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 text-2xl">
-                  🤖
-                </div>
-                {isBotpressConfigured ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    Configured
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200">
-                    Add Bot ID
-                  </span>
-                )}
-              </div>
-              <h3 className="text-lg font-bold text-gray-900">Botpress</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                Execute enterprise conversational flows, knowledge-base searches, and multi-step action workflows powered by Botpress Cloud.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-gray-100">
-              <span className="text-[11px] font-mono text-gray-400">Endpoint: /api/chat/botpress</span>
-            </div>
-          </div>
-        </div>
-
-      </section>
-
-      {/* Feature Section */}
-      <section className="py-16 bg-gray-50/60 border-y border-gray-200/70 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-12">
-            <h2 className="text-xs font-bold text-blue-600 uppercase tracking-widest">
-              Core Capabilities
-            </h2>
-            <p className="mt-2 text-2xl sm:text-3xl font-bold text-gray-900">
-              Built for Production & Developer Freedom
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4">
-                <Layers className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-gray-900">Provider Abstraction</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                The frontend communicates only with Node.js. The backend routes messages cleanly through <code className="text-blue-600 font-mono">providerManager.js</code>.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
-                <Database className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-gray-900">MySQL 8 & phpMyAdmin</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                Containerized in Docker with persistent volumes. Stores conversations, messages, token usage logs, and provider configurations.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
-                <Shield className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-gray-900">Zero-Leak Security</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                API keys are strictly isolated in backend environment variables. Error messages are sanitized to prevent accidental secret leakage.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-4">
-                <Terminal className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-gray-900">Markdown & Code Copy</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                Full GitHub Flavored Markdown support with code syntax blocks, language tags, and single-click copy buttons.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
-                <Zap className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-gray-900">Rate Limiting & Resiliency</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                Automated rate limiting shields the server against spam. Built-in error handling translates API failures into actionable tips.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mb-4">
-                <Cpu className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-gray-900">Extensible Architecture</h3>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                Modular service architecture makes it effortless to plug in Google Gemini, OpenAI, Ollama, Groq, or Together AI.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* How It Works Section */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto w-full">
-        <div className="text-center mb-12">
-          <h2 className="text-xs font-bold text-blue-600 uppercase tracking-widest">
-            Workflow
-          </h2>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-gray-900">
-            How It Works
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="text-center">
-            <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white font-bold flex items-center justify-center mx-auto mb-4 shadow-sm">
-              1
-            </div>
-            <h3 className="text-base font-bold text-gray-900">Pick Your Provider</h3>
-            <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-              Select OpenRouter, Hugging Face, or Botpress directly from the top selector dropdown in the chat header.
-            </p>
-          </div>
-
-          <div className="text-center">
-            <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white font-bold flex items-center justify-center mx-auto mb-4 shadow-sm">
-              2
-            </div>
-            <h3 className="text-base font-bold text-gray-900">Select Model</h3>
-            <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-              Available models are dynamically loaded from the backend according to the chosen provider.
-            </p>
-          </div>
-
-          <div className="text-center">
-            <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white font-bold flex items-center justify-center mx-auto mb-4 shadow-sm">
-              3
-            </div>
-            <h3 className="text-base font-bold text-gray-900">Engage & Persist</h3>
-            <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-              Converse with real AI. Messages and token usage are safely persisted in MySQL and managed via phpMyAdmin.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Technology Stack Section */}
-      <section className="py-12 bg-gray-50 border-t border-gray-200 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-5xl mx-auto text-center">
-          <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-6">
-            Powered by Modern Technologies
-          </h3>
-          <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs sm:text-sm font-semibold text-gray-600">
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg border border-gray-200 shadow-2xs">
-              ⚡ React + Vite
-            </span>
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg border border-gray-200 shadow-2xs">
-              🎨 Tailwind CSS
-            </span>
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg border border-gray-200 shadow-2xs">
-              🟢 Node.js & Express
-            </span>
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg border border-gray-200 shadow-2xs">
-              🐬 MySQL 8 (Docker)
-            </span>
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg border border-purple-200 text-purple-700 shadow-2xs">
-              🕸️ LangGraph
-            </span>
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg border border-orange-200 text-orange-700 shadow-2xs">
-              🔍 LangSmith Tracing
-            </span>
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg border border-gray-200 shadow-2xs">
-              📊 phpMyAdmin
-            </span>
-          </div>
-
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="py-8 bg-white border-t border-gray-200 px-4 sm:px-6 lg:px-8 text-center text-xs text-gray-400">
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© 2026 OmniChat AI Platform. Built with React, Node.js, and MySQL.</p>
+      <footer className="border-t border-rule">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-sm text-mute sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-4">
-            <Link to="/chat" className="text-gray-600 hover:text-blue-600">
-              Chat Interface
-            </Link>
-            <a
-              href="http://localhost:8090"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-gray-600 hover:text-blue-600"
-            >
-              phpMyAdmin (Port 8090)
-            </a>
+            <Logo />
+            <span className="text-xs">MIT licence · by Tanmoy Chowdhury Turjo</span>
           </div>
+          <nav aria-label="Footer" className="flex flex-wrap items-center gap-5">
+            <Link to="/chat" className="hover:text-ink">Chat</Link>
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="hover:text-ink">GitHub</a>
+            <a href={`${REPO_URL}/blob/main/docs/DOCUMENTATION.md`} target="_blank" rel="noopener noreferrer" className="hover:text-ink">
+              Docs
+            </a>
+            {import.meta.env.DEV && (
+              <a href="http://localhost:8090" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-ink">
+                <Database className="h-3.5 w-3.5" /> phpMyAdmin
+              </a>
+            )}
+          </nav>
         </div>
       </footer>
     </div>

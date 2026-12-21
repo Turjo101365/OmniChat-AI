@@ -1,16 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  Menu,
-  Sparkles,
-  Plus,
-  Compass,
-  Code,
-  BrainCircuit,
-  ShieldCheck,
-  FileText,
-  Upload,
-  Layers,
-} from 'lucide-react';
+import { Menu, Plus, Code2, Boxes, PenLine, ShieldCheck, FileText, Upload, Zap, Layers, ArrowDown } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import ProviderSelector from './ProviderSelector';
 import ModelSelector from './ModelSelector';
@@ -19,39 +8,73 @@ import LoadingIndicator from './LoadingIndicator';
 import ErrorMessage from './ErrorMessage';
 import MessageInput from './MessageInput';
 import DocumentUploadModal from './DocumentUploadModal';
+import Select from './Select';
+import { Mark } from './Logo';
 
 const QUICK_STARTS = [
   {
-    icon: Code,
-    title: 'Code an Algorithm',
+    icon: Code2,
+    title: 'Code an algorithm',
     prompt: 'Write a JavaScript function that implements a debounce wrapper with leading and trailing options.',
   },
   {
-    icon: BrainCircuit,
-    title: 'System Architecture',
+    icon: Boxes,
+    title: 'System architecture',
     prompt: 'Explain the difference between monoliths, microservices, and modular monolith architectures.',
   },
   {
-    icon: Compass,
-    title: 'Creative Writing',
+    icon: PenLine,
+    title: 'Creative writing',
     prompt: 'Write a compelling sci-fi short story about an autonomous deep-space probe that discovers an anomalous signal.',
   },
   {
     icon: ShieldCheck,
-    title: 'Security Best Practices',
+    title: 'Security practices',
     prompt: 'What are the top 5 essential backend security practices for protecting AI APIs against prompt injection and abuse?',
   },
 ];
+
+const TASKS = [
+  { id: 'chat', label: 'General chat' },
+  { id: 'rag', label: 'Document Q&A (RAG)' },
+  { id: 'summarization', label: 'Summarize' },
+];
+
+function ModeSwitch({ value, onChange }) {
+  const options = [
+    { id: 'direct', label: 'Direct', Icon: Zap, hint: 'Send straight to the selected provider' },
+    { id: 'langchain', label: 'LangChain', Icon: Layers, hint: 'Prompt templates, memory and document Q&A' },
+  ];
+  return (
+    <div role="radiogroup" aria-label="Mode" className="inline-flex shrink-0 items-center rounded-lg border border-rule-strong bg-soft p-0.5">
+      {options.map(({ id, label, Icon, hint }) => {
+        const active = value === id;
+        return (
+          <button
+            key={id}
+            role="radio"
+            aria-checked={active}
+            title={hint}
+            onClick={() => onChange(id)}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-medium transition ${
+              active ? 'bg-panel text-ink shadow-card' : 'text-mute hover:text-ink'
+            }`}
+          >
+            <Icon className={`h-3.5 w-3.5 ${active ? 'text-accent' : ''}`} />
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function ChatWindow({ onToggleSidebar }) {
   const {
     messages,
     loading,
-    selectedProvider,
     sendMessage,
     startNewChat,
-    currentConversationId,
-    conversations,
     executionMode,
     setExecutionMode,
     selectedTask,
@@ -61,194 +84,135 @@ export default function ChatWindow({ onToggleSidebar }) {
   } = useChat();
 
   const [isDocModalOpen, setIsDocModalOpen] = useState(false);
+  const [showJump, setShowJump] = useState(false);
+  const scrollRef = useRef(null);
   const messagesEndRef = useRef(null);
 
-  // Auto-scroll on new messages or loading change
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, loading]);
 
-  const currentConv = conversations.find((c) => c.id === currentConversationId);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > 240);
+  };
+
+  const isRag = executionMode === 'langchain' && selectedTask === 'rag';
+  const docName = activeDocument ? activeDocument.original_filename || activeDocument.filename : null;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-white relative overflow-hidden">
-      {/* Top Header Bar */}
-      <div className="min-h-16 py-2 border-b border-gray-200 bg-white/95 backdrop-blur-md px-4 flex flex-wrap items-center justify-between gap-3 z-20 shrink-0">
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Mobile Sidebar Toggle */}
+    <main className="relative flex h-full min-w-0 flex-1 flex-col bg-paper">
+      {/* Toolbar */}
+      <header className="z-20 shrink-0 border-b border-rule bg-paper/90 backdrop-blur-md">
+        <div className="flex h-14 items-center gap-2 px-3 sm:px-4">
           <button
             onClick={onToggleSidebar}
-            className="md:hidden p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
-            title="Toggle Sidebar"
+            className="shrink-0 rounded-lg p-2 text-mute hover:bg-soft hover:text-ink md:hidden"
+            aria-label="Open the conversation list"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="h-5 w-5" />
           </button>
 
-          {/* Mode Switcher: Direct vs LangChain */}
-          <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg border border-gray-200">
-            <button
-              onClick={() => setExecutionMode('direct')}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
-                executionMode === 'direct'
-                  ? 'bg-white text-gray-900 shadow-2xs'
-                  : 'text-gray-500 hover:text-gray-900'
-              }`}
-              title="Direct communication with selected provider"
-            >
-              ⚡ Direct
-            </button>
-            <button
-              onClick={() => setExecutionMode('langchain')}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
-                executionMode === 'langchain'
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'text-gray-500 hover:text-gray-900'
-              }`}
-              title="LangChain orchestration layer with prompt templates, memory, and RAG"
-            >
-              🧠 LangChain
-            </button>
-          </div>
-
-          <div className="h-4 w-px bg-gray-200 hidden sm:block"></div>
-
-          {/* Provider & Model Selector */}
-          <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1 [scrollbar-width:none]">
+            <ModeSwitch value={executionMode} onChange={setExecutionMode} />
+            <span className="mx-1 hidden h-5 w-px shrink-0 bg-rule-strong sm:block" />
             <ProviderSelector />
-            <div className="h-4 w-px bg-gray-200 hidden sm:block"></div>
             <ModelSelector />
-          </div>
 
-          {/* If LangChain Mode: Task Selector & RAG Knowledge Base */}
-          {executionMode === 'langchain' && (
-            <>
-              <div className="h-4 w-px bg-gray-200 hidden sm:block"></div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider hidden lg:inline">
-                  Task:
-                </span>
-                <select
-                  value={selectedTask}
-                  onChange={(e) => setSelectedTask(e.target.value)}
-                  className="appearance-none bg-blue-50/70 hover:bg-blue-50 text-blue-900 text-xs font-semibold px-2.5 py-1 rounded-lg border border-blue-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer shadow-2xs"
-                >
-                  <option value="chat">💬 General Chat</option>
-                  <option value="rag">📄 RAG (Doc Q&A)</option>
-                  <option value="summarization">📝 Summarization</option>
-                </select>
-
-                {selectedTask === 'rag' && (
-                  <button
-                    onClick={() => setIsDocModalOpen(true)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-medium rounded-lg border border-amber-200 shadow-2xs transition-colors"
-                    title="Manage RAG Knowledge Base documents"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-amber-600" />
-                    <span className="truncate max-w-[130px]">
-                      {activeDocument ? activeDocument.original_filename : `Doc (${documents.length})`}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Right actions */}
-        <div className="flex items-center gap-2">
-          {/* New Chat Button */}
-          <button
-            onClick={startNewChat}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg border border-gray-200 transition-colors shadow-2xs"
-            title="Start new conversation"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Chat</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Error Alert Display */}
-      <ErrorMessage />
-
-      {/* Active LangChain Mode Banner */}
-      {executionMode === 'langchain' && (
-        <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-blue-50/90 border-b border-blue-100 px-4 py-1.5 text-xs text-blue-900 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold flex items-center gap-1">
-              🧠 LangChain Mode Active:
-            </span>
-            <span className="text-blue-700 capitalize">
-              Task: {selectedTask === 'rag' ? 'RAG Document Q&A' : selectedTask}
-            </span>
-            {selectedTask === 'rag' && activeDocument && (
-              <span className="bg-white px-2 py-0.5 rounded text-[11px] border border-blue-200 text-blue-800 font-medium">
-                📄 Context: {activeDocument.original_filename}
-              </span>
+            {executionMode === 'langchain' && (
+              <>
+                <span className="mx-1 hidden h-5 w-px shrink-0 bg-rule-strong sm:block" />
+                <Select label="LangChain task" value={selectedTask} onChange={setSelectedTask} className="shrink-0">
+                  {TASKS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+                </Select>
+              </>
             )}
           </div>
-          {selectedTask === 'rag' && (
+
+          <button
+            onClick={startNewChat}
+            className="btn-ghost hidden shrink-0 px-3 py-1.5 text-[13px] sm:inline-flex"
+            title="Start a new chat (Ctrl or Cmd + K)"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New chat
+          </button>
+        </div>
+
+        {/* Document context strip for RAG */}
+        {isRag && (
+          <div className="flex items-center justify-between gap-3 border-t border-rule bg-accent-soft/60 px-4 py-2 text-[13px]">
+            <span className="flex min-w-0 items-center gap-2 text-accent-ink">
+              <FileText className="h-4 w-4 shrink-0" />
+              {docName ? (
+                <>
+                  <span className="shrink-0">Answering from</span>
+                  <span className="truncate font-medium">{docName}</span>
+                </>
+              ) : (
+                <span>Upload a document to ask questions about it.</span>
+              )}
+            </span>
             <button
               onClick={() => setIsDocModalOpen(true)}
-              className="text-xs font-medium text-blue-600 hover:underline flex items-center gap-1"
+              className="shrink-0 rounded-md px-2 py-1 font-medium text-accent hover:bg-panel"
             >
-              <span>Switch Document</span>
+              {docName ? `Documents (${documents.length})` : 'Upload'}
             </button>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </header>
 
-      {/* Message History Container */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
-        <div className="max-w-4xl mx-auto">
+      <ErrorMessage />
+
+      {/* Messages */}
+      <div ref={scrollRef} onScroll={onScroll} className="relative flex-1 overflow-y-auto">
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 sm:px-6">
           {messages.length === 0 ? (
-            /* Empty State Hero */
-            <div className="min-h-[50vh] flex flex-col items-center justify-center text-center py-12 px-4 animate-in fade-in duration-300">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 mb-4">
-                <Sparkles className="w-7 h-7" />
-              </div>
-              <h2 className="text-2xl font-bold text-gray-900 tracking-tight">
-                {executionMode === 'langchain'
-                  ? 'LangChain AI Orchestration'
-                  : 'How can I assist you today?'}
-              </h2>
-              <p className="text-sm text-gray-500 max-w-md mt-2">
-                {executionMode === 'langchain'
-                  ? selectedTask === 'rag'
-                    ? 'Upload any PDF or document and ask questions with verified source citations.'
-                    : 'Prompt templates, Runnable chains, and persistent conversation memory enabled.'
-                  : 'Select your preferred AI provider above and enter any question or prompt below.'}
+            <div className="flex flex-1 flex-col items-center justify-center py-14 text-center animate-rise">
+              <Mark size="lg" />
+              <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight text-ink sm:text-[34px]">
+                {isRag ? 'Ask about your document' : executionMode === 'langchain' ? 'LangChain mode is on' : 'What should we work on?'}
+              </h1>
+              <p className="mt-3 max-w-md text-[15px] leading-7 text-mute">
+                {isRag
+                  ? 'Answers come only from the file you upload, and each one lists the page it came from.'
+                  : executionMode === 'langchain'
+                  ? 'Your messages go through prompt templates and conversation memory before reaching the model.'
+                  : 'Pick a provider and model above, then ask anything. You can switch models at any point.'}
               </p>
 
-              {/* Quick Start Prompt Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-8 w-full max-w-2xl text-left">
-                {QUICK_STARTS.map((item, idx) => {
-                  const Icon = item.icon;
-                  return (
+              {isRag ? (
+                <button onClick={() => setIsDocModalOpen(true)} className="btn-primary mt-8 px-5 py-3">
+                  <Upload className="h-4 w-4" />
+                  {docName ? 'Manage documents' : 'Upload a document'}
+                </button>
+              ) : (
+                <div className="mt-10 grid w-full gap-3 text-left sm:grid-cols-2">
+                  {QUICK_STARTS.map(({ icon: Icon, title, prompt }) => (
                     <button
-                      key={idx}
-                      onClick={() => sendMessage(item.prompt)}
-                      className="p-3.5 rounded-xl border border-gray-200 hover:border-blue-400 hover:bg-blue-50/40 bg-white transition-all text-left group shadow-2xs"
+                      key={title}
+                      onClick={() => sendMessage(prompt)}
+                      disabled={loading}
+                      className="group rounded-2xl border border-rule-strong bg-panel p-4 text-left transition hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-card disabled:opacity-60"
                     >
-                      <div className="flex items-center gap-2 text-xs font-semibold text-gray-800 group-hover:text-blue-600">
-                        <Icon className="w-4 h-4 text-blue-500" />
-                        <span>{item.title}</span>
-                      </div>
-                      <p className="text-xs text-gray-500 mt-1 line-clamp-2 leading-relaxed">
-                        {item.prompt}
-                      </p>
+                      <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                        <Icon className="h-4 w-4 text-accent" strokeWidth={1.9} />
+                        {title}
+                      </span>
+                      <span className="mt-1.5 line-clamp-2 block text-[13px] leading-5 text-mute">{prompt}</span>
                     </button>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
-            /* Messages List */
-            <div className="space-y-4 pb-4">
+            <div className="space-y-8 py-8">
               {messages.map((m, index) => (
                 <MessageBubble
                   key={m.id || index}
@@ -256,7 +220,6 @@ export default function ChatWindow({ onToggleSidebar }) {
                   isLastMessage={index === messages.length - 1 && m.role === 'assistant'}
                 />
               ))}
-
               {loading && <LoadingIndicator />}
               <div ref={messagesEndRef} />
             </div>
@@ -264,14 +227,19 @@ export default function ChatWindow({ onToggleSidebar }) {
         </div>
       </div>
 
-      {/* Message Input Bottom Area */}
-      <MessageInput />
+      {showJump && (
+        <button
+          onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })}
+          className="absolute bottom-32 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-rule-strong bg-panel px-3 py-1.5 text-xs font-medium text-ink shadow-lift"
+        >
+          <ArrowDown className="h-3.5 w-3.5" />
+          Latest message
+        </button>
+      )}
 
-      {/* Document Upload Modal for RAG */}
-      <DocumentUploadModal
-        isOpen={isDocModalOpen}
-        onClose={() => setIsDocModalOpen(false)}
-      />
-    </div>
+      <MessageInput onOpenDocuments={() => setIsDocModalOpen(true)} />
+
+      <DocumentUploadModal isOpen={isDocModalOpen} onClose={() => setIsDocModalOpen(false)} />
+    </main>
   );
 }
