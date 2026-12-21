@@ -1,3 +1,4 @@
+const { rememberOpenRouterPricing } = require('../usage/pricing');
 const axios = require('axios');
 const config = require('../../config/env');
 const { parseOpenRouterResponse, sanitizeErrorMessage } = require('../../utils/responseParser');
@@ -43,6 +44,7 @@ class OpenRouterProvider {
       });
 
       if (response.data && Array.isArray(response.data.data)) {
+        rememberOpenRouterPricing(response.data.data);
         const fetched = response.data.data.map((m) => ({
           id: m.id,
           name: m.name || m.id,
