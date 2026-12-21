@@ -2,53 +2,139 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------
+   Design tokens. Warm paper and ink with one indigo accent, the same
+   family as the OmniChat banner. Every colour has a dark twin.
+   Values are RGB channels so Tailwind opacity modifiers work.
+------------------------------------------------------------------- */
 @layer base {
-  body {
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  :root {
+    --paper: 251 248 246;        /* #FBF8F6 */
+    --panel: 255 255 255;
+    --soft: 244 240 236;         /* #F4F0EC */
+    --ink: 29 23 22;             /* #1D1716 */
+    --mute: 107 95 88;           /* #6B5F58 */
+    --faint: 146 136 129;
+    --rule: 234 227 221;
+    --rule-strong: 221 211 203;  /* #DDD3CB */
+    --accent: 79 70 229;         /* #4F46E5 */
+    --accent-soft: 238 237 253;
+    --accent-ink: 55 48 163;
+    --bubble: 31 32 89;          /* deep indigo from the mark */
+    --bubble-ink: 255 255 255;
+    --ok: 6 118 71;
+    --ok-soft: 226 244 234;
+    --warn: 181 71 8;
+    --warn-soft: 253 240 225;
+    --bad: 180 35 24;
+    --bad-soft: 252 233 230;
+    --shadow: 60 40 30;
+    color-scheme: light;
   }
-  code, pre {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  .dark {
+    --paper: 16 16 24;           /* #101018 */
+    --panel: 24 24 35;
+    --soft: 31 31 45;
+    --ink: 237 235 233;
+    --mute: 172 167 162;
+    --faint: 124 120 116;
+    --rule: 42 41 57;
+    --rule-strong: 58 56 77;
+    --accent: 165 180 252;       /* #A5B4FC */
+    --accent-soft: 39 40 78;
+    --accent-ink: 199 210 254;
+    --bubble: 45 46 104;
+    --bubble-ink: 238 240 255;
+    --ok: 110 207 151;
+    --ok-soft: 22 52 38;
+    --warn: 240 178 92;
+    --warn-soft: 60 42 20;
+    --bad: 248 146 128;
+    --bad-soft: 66 28 26;
+    --shadow: 0 0 0;
+    color-scheme: dark;
+  }
+
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-feature-settings: 'cv11', 'ss01'; }
+  ::selection { background: rgb(var(--accent) / 0.22); }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
   }
 }
 
-/* Custom Sleek Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.4);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(107, 114, 128, 0.6);
+@layer components {
+  /* Small monospace label used above headings and on chips */
+  .label {
+    @apply font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-mute;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition
+           active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary { @apply btn bg-ink text-paper hover:bg-ink/85; }
+  .btn-ghost { @apply btn border border-rule-strong bg-panel text-ink hover:border-ink/30 hover:bg-soft; }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium;
+  }
+
+  .field {
+    @apply rounded-lg border border-rule-strong bg-panel text-ink transition
+           hover:border-ink/25 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20;
+  }
+
+  /* The 40px grid from the README banner, faded out at the edges */
+  .grid-field {
+    background-image:
+      linear-gradient(to right, rgb(var(--rule-strong) / 0.7) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--rule-strong) / 0.7) 1px, transparent 1px);
+    background-size: 40px 40px;
+    -webkit-mask-image: radial-gradient(70% 70% at 50% 30%, #000 30%, transparent 100%);
+    mask-image: radial-gradient(70% 70% at 50% 30%, #000 30%, transparent 100%);
+  }
+
+  .mark-tile {
+    background: linear-gradient(135deg, #3d3f95, #151635);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 6px 16px -6px rgb(21 22 53 / 0.55);
+  }
 }
 
-/* Markdown prose tweaks */
-.prose pre {
-  margin-top: 0.75rem;
-  margin-bottom: 0.75rem;
-  padding: 0;
-  border-radius: 0.5rem;
-  background-color: #1e293b;
+/* ------------------------------------------------------------------
+   Markdown inside assistant answers (no typography plugin needed)
+------------------------------------------------------------------- */
+.md { @apply text-[15px] leading-7 text-ink break-words; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { @apply my-3; }
+.md h1, .md h2, .md h3 { @apply mt-6 mb-2 font-display font-semibold tracking-tight text-ink; }
+.md h1 { @apply text-2xl; }
+.md h2 { @apply text-xl; }
+.md h3 { @apply text-lg; }
+.md ul { @apply my-3 list-disc pl-5 marker:text-faint; }
+.md ol { @apply my-3 list-decimal pl-5 marker:text-faint; }
+.md li { @apply my-1 pl-1; }
+.md a { @apply text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent; }
+.md strong { @apply font-semibold text-ink; }
+.md blockquote { @apply my-4 border-l-2 border-accent/50 pl-4 text-mute; }
+.md hr { @apply my-6 border-rule; }
+.md table { @apply my-4 w-full border-collapse text-sm; }
+.md th { @apply border-b border-rule-strong px-3 py-2 text-left font-semibold; }
+.md td { @apply border-b border-rule px-3 py-2 align-top; }
+.md :not(pre) > code {
+  @apply rounded-md border border-rule bg-soft px-1.5 py-0.5 font-mono text-[0.85em] text-accent-ink;
 }
 
-.prose p {
-  margin-top: 0.5rem;
-  margin-bottom: 0.5rem;
-  line-height: 1.625;
-}
+/* Scrollbars */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(var(--rule-strong)); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--faint)); background-clip: padding-box; }
 
-.prose ul, .prose ol {
-  margin-top: 0.5rem;
-  margin-bottom: 0.5rem;
-  padding-left: 1.25rem;
-}
-
-.prose li {
-  margin-top: 0.25rem;
-  margin-bottom: 0.25rem;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

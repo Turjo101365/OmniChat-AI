@@ -1,201 +1,182 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Copy, Check, RotateCcw, Bot, User, Cpu, Sparkles } from 'lucide-react';
+import { Copy, Check, RotateCcw, FileText } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import { getProviderBadgeInfo, formatModelName, formatDate } from '../utils/helpers';
+import { Mark } from './Logo';
 
-// Custom code block renderer with copy action
-function CodeBlock({ children, className }) {
+function useCopy() {
   const [copied, setCopied] = useState(false);
-  const match = /language-(\w+)/.exec(className || '');
-  const language = match ? match[1] : '';
+  const copy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* clipboard blocked: nothing to do */
+    }
+  };
+  return [copied, copy];
+}
+
+function CodeBlock({ children, className }) {
+  const [copied, copy] = useCopy();
+  const language = (/language-([\w+-]+)/.exec(className || '') || [])[1] || 'code';
   const codeString = String(children).replace(/\n$/, '');
 
-  const handleCopyCode = () => {
-    navigator.clipboard.writeText(codeString);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   return (
-    <div className="relative my-3 rounded-xl overflow-hidden border border-gray-700/60 bg-slate-900 text-slate-100 shadow-md">
-      <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-800/80 border-b border-slate-700/50 text-xs text-slate-300">
-        <span className="font-mono uppercase font-semibold text-[11px] text-slate-400 tracking-wider">
-          {language || 'code'}
-        </span>
+    <div className="my-4 overflow-hidden rounded-xl border border-code-line bg-code text-code-ink">
+      <div className="flex items-center justify-between border-b border-code-line bg-code-bar px-3.5 py-1.5">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-code-mute">{language}</span>
         <button
-          onClick={handleCopyCode}
-          className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-slate-700 text-slate-300 hover:text-white transition-colors text-[11px]"
-          title="Copy code"
+          onClick={() => copy(codeString)}
+          className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] text-code-mute transition hover:bg-white/10 hover:text-white"
+          aria-label="Copy code"
         >
-          {copied ? (
-            <>
-              <Check className="w-3 h-3 text-emerald-400" />
-              <span className="text-emerald-400">Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3 h-3" />
-              <span>Copy code</span>
-            </>
-          )}
+          {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+          {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre className="p-4 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed text-slate-100 bg-slate-950">
+      <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-6">
         <code>{codeString}</code>
       </pre>
     </div>
   );
 }
 
+const markdownComponents = {
+  // react-markdown v9 no longer passes `inline`: fenced blocks arrive wrapped in <pre>.
+  pre({ children }) {
+    const child = React.Children.toArray(children)[0];
+    if (child && child.props) {
+      return <CodeBlock className={child.props.className}>{child.props.children}</CodeBlock>;
+    }
+    return <pre>{children}</pre>;
+  },
+  a({ href, children }) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  },
+};
+
+function Sources({ sources }) {
+  const [open, setOpen] = useState(null);
+  return (
+    <div className="mt-5 rounded-xl border border-rule bg-soft/60 p-3">
+      <p className="label !text-[10px]">Sources</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {sources.map((src, idx) => (
+          <button
+            key={idx}
+            onClick={() => setOpen(open === idx ? null : idx)}
+            aria-expanded={open === idx}
+            disabled={!src.snippet}
+            className={`chip max-w-full transition ${
+              open === idx
+                ? 'border-accent bg-accent text-paper'
+                : 'border-accent/25 bg-accent-soft text-accent-ink hover:border-accent/50'
+            } disabled:cursor-default`}
+            title={src.snippet ? 'Show the quoted passage' : undefined}
+          >
+            <span className="font-mono">[{idx + 1}]</span>
+            <FileText className="h-3 w-3 shrink-0" />
+            <span className="truncate">{src.document}</span>
+            {src.page != null && <span className="shrink-0 opacity-80">· p.{src.page}</span>}
+          </button>
+        ))}
+      </div>
+      {open != null && sources[open]?.snippet && (
+        <blockquote className="mt-3 border-l-2 border-accent pl-3 text-[13px] leading-6 text-mute animate-rise">
+          “{sources[open].snippet}”
+        </blockquote>
+      )}
+    </div>
+  );
+}
+
 export default function MessageBubble({ message, isLastMessage }) {
   const { regenerateLastResponse, loading } = useChat();
-  const [copiedResponse, setCopiedResponse] = useState(false);
+  const [copied, copy] = useCopy();
 
   const isUser = message.role === 'user';
   const badge = getProviderBadgeInfo(message.provider);
+  const sources = message.sources?.length ? message.sources : message.token_usage?.sources || [];
+  const tokens = message.token_usage?.totalTokens || message.token_usage?.total_tokens;
 
-  const handleCopyMessage = () => {
-    navigator.clipboard.writeText(message.content);
-    setCopiedResponse(true);
-    setTimeout(() => setCopiedResponse(false), 2000);
-  };
+  if (isUser) {
+    return (
+      <div className="flex justify-end animate-rise">
+        <div className="max-w-[85%] sm:max-w-[75%]">
+          <div className="whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-bubble px-4 py-2.5 text-[15px] leading-7 text-bubble-ink">
+            {message.content}
+          </div>
+          {message.created_at && <p className="mt-1 text-right font-mono text-[10px] text-faint">{formatDate(message.created_at)}</p>}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div
-      className={`flex items-start gap-3 my-4 group animate-in fade-in duration-200 ${
-        isUser ? 'flex-row-reverse' : 'flex-row'
-      }`}
-    >
-      {/* Avatar */}
-      <div
-        className={`w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 shadow-2xs ${
-          isUser
-            ? 'bg-slate-700'
-            : 'bg-gradient-to-tr from-blue-600 to-indigo-600'
-        }`}
-      >
-        {isUser ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+    <article className="group flex gap-3 sm:gap-4 animate-rise">
+      <div className="pt-0.5">
+        <Mark size="sm" />
       </div>
 
-      {/* Bubble Content */}
-      <div className={`max-w-[85%] sm:max-w-[78%] flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
-        {/* Header meta for AI message */}
-        {!isUser && (
-          <div className="flex items-center gap-2 mb-1.5 text-xs text-gray-500">
-            <span className={`inline-flex items-center gap-1 font-medium px-2 py-0.5 rounded-full border text-[11px] ${badge.bgColor}`}>
-              <span>{badge.icon}</span>
-              <span>{badge.label}</span>
-            </span>
-            {message.model && (
-              <span className="text-[11px] text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200">
-                {formatModelName(message.model)}
-              </span>
-            )}
-            {message.token_usage && (
-              <span className="text-[10px] text-gray-400 hidden sm:inline">
-                {message.token_usage.totalTokens || message.token_usage.total_tokens || 0} tokens
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Message body */}
-        <div
-          className={`rounded-2xl px-4 py-3 text-sm sm:text-base leading-relaxed ${
-            isUser
-              ? 'bg-blue-600 text-white rounded-tr-sm shadow-xs font-normal'
-              : 'bg-white border border-gray-200 text-gray-900 rounded-tl-sm shadow-2xs'
-          }`}
-        >
-          {isUser ? (
-            <p className="whitespace-pre-wrap">{message.content}</p>
-          ) : (
-            <div className="prose prose-sm sm:prose max-w-none text-gray-800 break-words">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  code({ node, inline, className, children, ...props }) {
-                    if (inline) {
-                      return (
-                        <code className="bg-gray-100 text-pink-600 px-1.5 py-0.5 rounded font-mono text-xs border border-gray-200" {...props}>
-                          {children}
-                        </code>
-                      );
-                    }
-                    return <CodeBlock className={className}>{children}</CodeBlock>;
-                  },
-                }}
-              >
-                {message.content}
-              </ReactMarkdown>
-            </div>
+      <div className="min-w-0 flex-1">
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-faint">
+          <span className="inline-flex items-center gap-1.5 text-mute">
+            <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
+            {badge.label}
+            {badge.viaLangChain && <span className="text-faint">via LangChain</span>}
+          </span>
+          {message.model && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{formatModelName(message.model)}</span>
+            </>
           )}
-
-          {/* RAG Source Citations */}
-          {!isUser && (message.sources?.length > 0 || message.token_usage?.sources?.length > 0) && (
-            <div className="mt-3 pt-2.5 border-t border-gray-100 w-full">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-600 mb-1.5">
-                <span>📚 Grounded Sources:</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(message.sources || message.token_usage.sources).map((src, idx) => (
-                  <div
-                    key={idx}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium bg-blue-50 text-blue-800 px-2 py-0.5 rounded-md border border-blue-200 shadow-2xs"
-                    title={src.snippet || ''}
-                  >
-                    <span>📄 {src.document}</span>
-                    <span className="text-blue-500 font-semibold">— Page {src.page}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {tokens ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{tokens} tokens</span>
+            </>
+          ) : null}
         </div>
 
-        {/* Actions Bar for AI Response */}
-        {!isUser && (
-          <div className="flex items-center gap-2 mt-1.5 text-xs text-gray-400 opacity-80 group-hover:opacity-100 transition-opacity">
+        <div className="md">
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+            {message.content}
+          </ReactMarkdown>
+        </div>
+
+        {sources.length > 0 && <Sources sources={sources} />}
+
+        <div className="mt-2 flex items-center gap-1 text-faint opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+          <button
+            onClick={() => copy(message.content)}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-soft hover:text-ink"
+            aria-label="Copy the answer"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+          {isLastMessage && (
             <button
-              onClick={handleCopyMessage}
-              className="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-gray-100 hover:text-gray-700 transition-colors"
-              title="Copy entire response"
+              onClick={regenerateLastResponse}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-soft hover:text-ink disabled:opacity-50"
             >
-              {copiedResponse ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  <span className="text-emerald-600 text-[11px]">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span className="text-[11px]">Copy</span>
-                </>
-              )}
+              <RotateCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Regenerate
             </button>
-
-            {isLastMessage && (
-              <button
-                onClick={regenerateLastResponse}
-                disabled={loading}
-                className="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-gray-100 hover:text-gray-700 transition-colors disabled:opacity-50"
-                title="Regenerate response"
-              >
-                <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span className="text-[11px]">Regenerate</span>
-              </button>
-            )}
-
-            {message.created_at && (
-              <span className="text-[11px] text-gray-400 ml-1">
-                {formatDate(message.created_at)}
-              </span>
-            )}
-          </div>
-        )}
+          )}
+          {message.created_at && <span className="ml-1 font-mono text-[10px]">{formatDate(message.created_at)}</span>}
+        </div>
       </div>
-    </div>
+    </article>
   );
 }
