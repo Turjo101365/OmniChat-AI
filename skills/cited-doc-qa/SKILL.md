@@ -92,6 +92,8 @@ Reply:
 
 `--index PATH` (or `DOCQA_INDEX`) keeps separate indexes for separate document sets.
 
+If your client connects to `scripts/mcp_server.py` instead, the same commands are tools named `ingest`, `search`, `show`, `verify`, `list_documents`, `remove` and `doctor`; follow the same steps.
+
 ---
 
 Made by Tanmoy Chowdhury Turjo ([@Turjo101365](https://github.com/Turjo101365)). The chunking defaults and the "answer only from the provided context" rule come from his OmniChat AI project (https://github.com/Turjo101365/OmniChat-AI), rebuilt here to run inside any coding agent with no server, login, or provider keys.

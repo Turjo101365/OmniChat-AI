@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 (21 December 2026)
+
+- MCP server (`scripts/mcp_server.py`, standard library only, stdio transport): `ingest`, `search`, `show`, `verify`, `list_documents`, `remove` and `doctor` as tools for Claude Desktop, Cursor, VS Code and other MCP clients. Its instructions tell the client how to cite and verify.
+- 6 MCP tests over stdio (28 unit tests in all).
+
 ## 1.2.0 (21 December 2026)
 
 - Excel (`.xlsx`, `.xlsm`) support with the standard library only: every sheet is read row by row as `Row 7: Item = Urea | Price (BDT) = 1350` (headers from the first row), dates are shown as dates, formulas show their saved result, and citations name the sheet and cell range, for example `farm-inputs.xlsx, sheet Prices, A1:D6`.

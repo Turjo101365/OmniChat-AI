@@ -2,7 +2,7 @@
 
 An agent skill for Claude Code, Codex, Cursor and other agents that read `SKILL.md`. It answers questions about your own documents using only what they say, cites the page, slide, sheet and cells, or lines for every claim, and checks each citation and quote with a script before you see the answer.
 
-By Tanmoy Chowdhury Turjo ([@Turjo101365](https://github.com/Turjo101365)), built from the retrieval-augmented answering in [OmniChat AI](https://github.com/Turjo101365/OmniChat-AI). Version 1.1.0, MIT license.
+By Tanmoy Chowdhury Turjo ([@Turjo101365](https://github.com/Turjo101365)), built from the retrieval-augmented answering in [OmniChat AI](https://github.com/Turjo101365/OmniChat-AI). Version 1.3.0, MIT license.
 
 ## What it does
 
@@ -20,7 +20,7 @@ See it work: [examples/demo.md](examples/demo.md) is a real run on the sample fi
 
 | Check | Command | Result (21 December 2026) |
 |---|---|---|
-| Unit tests | `python3 -m unittest discover -s tests` | 22 passed |
+| Unit tests | `python3 -m unittest discover -s tests` | 28 passed, including the MCP server over stdio |
 | Retrieval evals, English, Bangla and spreadsheets | `python3 scripts/eval.py` | 17 of 17 found in the top 3, 16 of 17 ranked first |
 | Self-test | `bash scripts/selftest.sh` | Pass |
 
@@ -41,6 +41,24 @@ See it work: [examples/demo.md](examples/demo.md) is a real run on the sample fi
 ## Install
 
 Copy the `cited-doc-qa` folder into your agent's skills folder, for example `~/.claude/skills/cited-doc-qa/` for Claude Code. Then ask a question such as "What does contracts/lease.pdf say about the deposit? Cite the page."
+
+### As an MCP server
+
+`scripts/mcp_server.py` offers the same commands as MCP tools (`ingest`, `search`, `show`, `verify`, `list_documents`, `remove`, `doctor`) over stdio, for Claude Desktop, Cursor, VS Code and other MCP clients. It uses only the Python standard library and makes no network calls. Example for Claude Desktop's `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "cited-doc-qa": {
+      "command": "python3",
+      "args": ["/path/to/cited-doc-qa/scripts/mcp_server.py"],
+      "env": { "DOCQA_INDEX": "/path/to/your/docs/.docqa/index.json" }
+    }
+  }
+}
+```
+
+The server's instructions tell the client to cite every claim and to call `verify` before replying.
 
 ## Try it
 
@@ -63,6 +81,7 @@ cited-doc-qa/
 ├── CHANGELOG.md          versions
 ├── LICENSE               MIT
 ├── scripts/docqa.py      ingest, list, remove, search, show, verify, doctor
+├── scripts/mcp_server.py MCP server: the same commands as tools for MCP clients
 ├── scripts/eval.py       retrieval evals on the sample files
 ├── scripts/selftest.sh   quick check on the sample files
 ├── tests/                unit tests (standard library unittest)
