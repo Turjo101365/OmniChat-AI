@@ -42,7 +42,9 @@ router.post('/chat/stream', langchainController.stream);
 // Document & RAG Endpoints
 router.post('/documents/upload', upload.single('document'), langchainController.uploadDocument);
 router.get('/documents', langchainController.listDocuments);
+router.get('/documents/:id/file', langchainController.getDocumentFile);
 router.delete('/documents/:id', langchainController.deleteDocument);
 router.post('/rag/query', langchainController.queryRag);
+router.post('/rag/stream', langchainController.streamRag);
 
 module.exports = router;
