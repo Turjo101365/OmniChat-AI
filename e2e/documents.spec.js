@@ -41,7 +41,8 @@ test('a document answer streams with a clickable citation that opens the page', 
 test('the usage page counts the answer', async ({ page }) => {
   await askDocument(page, 'When are invoices due?');
   await expect(page.getByText(/Citations checked/)).toBeVisible();
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Usage' }).click();
+  // The chat page has no top bar: its sidebar links to the usage page
+  await page.getByRole('link', { name: 'Usage' }).click();
   await expect(page.getByRole('heading', { name: 'Tokens and cost' })).toBeVisible();
   await expect(page.getByRole('main').getByText('Answers', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Show table' }).click();
