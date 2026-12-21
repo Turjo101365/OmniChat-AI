@@ -274,6 +274,12 @@ cp .env.example .env              # add OPENROUTER_API_KEY and/or HF_TOKEN, and 
 docker compose up -d --build      # app on http://localhost:5002, MySQL on 3309
 ```
 
+The image is also published to Docker Hub as `<dockerhub-user>/omnichat-ai` by `.github/workflows/docker-publish.yml` (from `main` and from `v*` tags):
+
+```bash
+docker run -p 5002:5002 --env-file .env <dockerhub-user>/omnichat-ai
+```
+
 For development with hot reload:
 
 ```bash
