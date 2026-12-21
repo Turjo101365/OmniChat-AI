@@ -80,6 +80,9 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 - **Multi-provider chat:** OpenRouter (GPT-4o, Claude, Gemini, DeepSeek and free models), Hugging Face serverless inference and Botpress, behind one interface.
 - **Model picker:** list each provider's models and switch per conversation.
 - **Document Q&A:** upload PDF, TXT, Markdown, CSV or JSON; answers come from the top matching chunks, with the file and page as sources.
+- **Hybrid search:** BM25 keyword scores and vector similarity fused with Reciprocal Rank Fusion, so exact clause numbers and paraphrases both match; Bangla text is tokenized too.
+- **Saved vectors:** every chunk's embedding is stored in MySQL with the chunk, so a restart reuses them instead of embedding again.
+- **OCR:** scanned PDF pages and image uploads (PNG, JPG, WEBP, BMP) are read with Tesseract, offline and keyless; English by default, Bangla with `OCR_LANGS=eng+ben`.
 - **Grounded prompt:** if the answer is not in the documents, the model is told to say "I could not find the answer to that in the uploaded documents."
 - **LangGraph flow:** classifier, retriever, generator and refiner, with inspectable state per thread.
 - **History:** conversations and messages saved in MySQL, with search and rename.
@@ -169,10 +172,10 @@ sequenceDiagram
 
 | # | Step | What it does |
 |---|---|---|
-| 1 | Parse | `pdf-parse` reads PDFs page by page; text, Markdown, CSV and JSON are read as text |
+| 1 | Parse | `pdf-parse` reads PDFs page by page; pages with no text layer and image uploads go through Tesseract OCR; text, Markdown, CSV and JSON are read as text |
 | 2 | Chunk | `RecursiveCharacterTextSplitter`, 1,000 characters with 200 overlap, one page at a time so every chunk has its exact page; saved in `document_chunks` |
-| 3 | Embed | Built-in 384-dimension local vectorizer by default, or OpenRouter embeddings with `EMBEDDING_PROVIDER=openrouter` |
-| 4 | Retrieve | In-memory vector store, top 4 chunks by cosine similarity |
+| 3 | Embed | Built-in 384-dimension local vectorizer by default, or OpenRouter embeddings with `EMBEDDING_PROVIDER=openrouter`; vectors are saved in `document_chunks.embedding` with the model name, and rebuilt only when the model changes |
+| 4 | Retrieve | Hybrid: BM25 and cosine similarity ranks fused with Reciprocal Rank Fusion (k = 60), top 4 chunks; `RETRIEVAL_MODE` or the request's `mode` can pick `vector` or `keyword` alone |
 | 5 | Prompt | System prompt: use only the provided context, never invent facts, say so when the answer is missing |
 | 6 | Generate | The selected provider model writes the answer at temperature 0.2 |
 | 7 | Cite | Each distinct file and page becomes a source with a 160-character snippet |
@@ -242,7 +245,7 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 
 | Check | Command | Result |
 |---|---|---|
-| Server tests | `cd server && npm test` | 8 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused |
+| Server tests | `cd server && npm test` | 17 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image |
 | Server syntax | `node --check` on every file in `server/` | No errors |
 | Frontend build | `npm ci && npm run build` | Pass: 465 kB JavaScript (148 kB gzipped), redesigned interface |
 | Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 18 passed |
@@ -292,6 +295,9 @@ Settings come from `.env`; see `.env.example`.
 | `LANGSMITH_*` | — | Optional tracing |
 | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` | `local`, `text-embedding-3-small` | `local` uses the built-in 384-dimension vectorizer; `openrouter` uses OpenRouter embeddings |
 | `CHUNK_SIZE`, `CHUNK_OVERLAP` | `1000`, `200` | Document chunking |
+| `RETRIEVAL_MODE` | `hybrid` | `hybrid`, `vector` or `keyword` |
+| `OCR_ENABLED`, `OCR_LANGS` | `true`, `eng` | OCR for scanned PDFs and images; `eng+ben` adds Bangla |
+| `OCR_MIN_CHARS`, `OCR_MAX_PAGES` | `25`, `30` | A PDF page with less text than this is OCRed; at most this many pages per upload |
 | `CLIENT_URL` | `http://localhost:5173` | Allowed origin |
 
 ## Reliability
@@ -309,7 +315,7 @@ Settings come from `.env`; see `.env.example`.
 ## Limitations
 
 - Answer quality depends on the upstream model and the API keys you configure.
-- The vector store is in memory, so embeddings are rebuilt after a restart (chunks stay in MySQL).
+- OCR adds a few seconds per scanned page, and handwriting or low-quality scans come out poorly.
 - Server tests cover the document pipeline and two routes; chat streaming, providers and the frontend have no automated tests yet.
 - The in-memory database fallback loses everything on restart.
 - The screenshots come from a local run with no provider keys, so no replies are shown.

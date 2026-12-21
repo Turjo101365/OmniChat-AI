@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FileText, Upload, Trash2, CheckCircle2, Loader2, X } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 
-const ACCEPT = '.pdf,.txt,.md,.json,.csv';
+const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.bmp,.txt,.md,.json,.csv';
 
 export default function DocumentUploadModal({ isOpen, onClose }) {
   const { documents, activeDocument, setActiveDocument, uploadDocumentFile, deleteDocumentFile, uploadingDocument } = useChat();
@@ -83,7 +83,7 @@ export default function DocumentUploadModal({ isOpen, onClose }) {
                   <Upload className="h-5 w-5" />
                 </span>
                 <span className="text-sm font-semibold text-ink">Drop a file here or click to choose</span>
-                <span className="font-mono text-[11px] text-faint">PDF · TXT · MD · JSON · CSV</span>
+                <span className="font-mono text-[11px] text-faint">PDF · scans and images · TXT · MD · JSON · CSV</span>
               </>
             )}
           </button>

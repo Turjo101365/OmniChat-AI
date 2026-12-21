@@ -4,6 +4,14 @@ All notable changes to OmniChat AI. The `cited-doc-qa` skill has its own [change
 
 ## Unreleased
 
+### Added
+- Hybrid document search: BM25 keyword scores fused with vector similarity (Reciprocal Rank Fusion). `RETRIEVAL_MODE` and a per-request `mode` pick `hybrid`, `vector` or `keyword`. Each source now says how it was found.
+- Chunk embeddings are saved in MySQL (`document_chunks.embedding`, `embedding_model`), so a restart reuses them; older chunks are embedded once and written back. Existing databases get the new columns on start.
+- OCR with Tesseract (tesseract.js, offline language data from npm): scanned PDF pages and PNG, JPG, WEBP and BMP uploads become searchable, with the page marked as OCR. `OCR_ENABLED`, `OCR_LANGS` (`eng`, `eng+ben`), `OCR_MIN_CHARS`, `OCR_MAX_PAGES`.
+
+### Changed
+- The local vectorizer now reads letters in any script, so Bangla text gets real vectors (model id `local-hash-384-v2`).
+
 ## 1.1.0 (21 December 2026)
 
 ### Added

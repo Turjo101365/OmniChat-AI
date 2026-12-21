@@ -9,11 +9,14 @@ const config = require('../../config/env');
 class LocalDeterministicEmbeddings {
   constructor(dimensions = 384) {
     this.dimensions = dimensions;
+    // Stored with every saved vector; a change here makes old vectors get rebuilt
+    this.modelId = `local-hash-${dimensions}-v2`;
   }
 
   _vectorize(text) {
     const vector = new Array(this.dimensions).fill(0);
-    const words = (text || '').toLowerCase().match(/\b\w+\b/g) || [];
+    // Letters and digits in any script (Bangla included), not only ASCII \w
+    const words = (text || '').toLowerCase().normalize('NFC').match(/[\p{L}\p{M}\p{N}]+/gu) || [];
 
     for (let i = 0; i < words.length; i++) {
       const word = words[i];
@@ -58,13 +61,16 @@ class EmbeddingService {
 
     if (provider === 'openrouter' && config.providers.openrouter.apiKey) {
       try {
-        return new OpenAIEmbeddings({
-          modelName: process.env.EMBEDDING_MODEL || 'text-embedding-3-small',
+        const modelName = process.env.EMBEDDING_MODEL || 'text-embedding-3-small';
+        const remote = new OpenAIEmbeddings({
+          modelName,
           apiKey: config.providers.openrouter.apiKey,
           configuration: {
             baseURL: 'https://openrouter.ai/api/v1',
           },
         });
+        remote.modelId = `openrouter:${modelName}`;
+        return remote;
       } catch (e) {
         console.warn('[EmbeddingService] Failed to init OpenRouter embeddings, falling back to local:', e.message);
       }
