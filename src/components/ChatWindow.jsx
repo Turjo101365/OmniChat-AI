@@ -220,7 +220,7 @@ export default function ChatWindow({ onToggleSidebar }) {
                   isLastMessage={index === messages.length - 1 && m.role === 'assistant'}
                 />
               ))}
-              {loading && <LoadingIndicator />}
+              {loading && !messages[messages.length - 1]?.streaming && <LoadingIndicator />}
               <div ref={messagesEndRef} />
             </div>
           )}

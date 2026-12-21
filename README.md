@@ -82,6 +82,8 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 - **Document Q&A:** upload PDF, TXT, Markdown, CSV or JSON; answers come from the top matching chunks, with the file and page as sources.
 - **Hybrid search:** BM25 keyword scores and vector similarity fused with Reciprocal Rank Fusion, so exact clause numbers and paraphrases both match; Bangla text is tokenized too.
 - **Saved vectors:** every chunk's embedding is stored in MySQL with the chunk, so a restart reuses them instead of embedding again.
+- **Live citations:** document answers stream in with numbered sources sent first, so each [1] in the text is clickable while it is still being written; a click opens the PDF at the cited page next to the passage the model was given.
+- **Citation check:** every document answer is checked like the skill's `verify`: unknown citations, quotes that are not in the cited source, statements with no citation and citations that share few words with their source are shown under the answer.
 - **OCR:** scanned PDF pages and image uploads (PNG, JPG, WEBP, BMP) are read with Tesseract, offline and keyless; English by default, Bangla with `OCR_LANGS=eng+ben`.
 - **Grounded prompt:** if the answer is not in the documents, the model is told to say "I could not find the answer to that in the uploaded documents."
 - **LangGraph flow:** classifier, retriever, generator and refiner, with inspectable state per thread.
@@ -101,7 +103,9 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 | `GET /api/conversations/{id}/messages` | Messages of a conversation |
 | `POST /api/langchain/chat`, `POST /api/langchain/chat/stream` | LangChain chat with memory, streaming |
 | `POST /api/langchain/documents/upload`, `GET /api/langchain/documents`, `DELETE /api/langchain/documents/{id}` | Document ingestion and management |
-| `POST /api/langchain/rag/query` | Grounded question over the uploaded documents |
+| `POST /api/langchain/rag/query` | Grounded question over the uploaded documents, with numbered sources and a citation check |
+| `POST /api/langchain/rag/stream` | The same as Server-Sent Events: `sources`, then `token` events, then `done` with the saved message and the check |
+| `GET /api/langchain/documents/{id}/file` | The uploaded file, so the app can open a PDF at a cited page |
 | `POST /api/langgraph/chat`, `GET /api/langgraph/state/{threadId}`, `GET /api/langgraph/topology` | LangGraph agent, state and graph |
 | `GET /api/langsmith/status`, `GET /api/langsmith/runs` | Tracing status and recent runs |
 
@@ -176,9 +180,10 @@ sequenceDiagram
 | 2 | Chunk | `RecursiveCharacterTextSplitter`, 1,000 characters with 200 overlap, one page at a time so every chunk has its exact page; saved in `document_chunks` |
 | 3 | Embed | Built-in 384-dimension local vectorizer by default, or OpenRouter embeddings with `EMBEDDING_PROVIDER=openrouter`; vectors are saved in `document_chunks.embedding` with the model name, and rebuilt only when the model changes |
 | 4 | Retrieve | Hybrid: BM25 and cosine similarity ranks fused with Reciprocal Rank Fusion (k = 60), top 4 chunks; `RETRIEVAL_MODE` or the request's `mode` can pick `vector` or `keyword` alone |
-| 5 | Prompt | System prompt: use only the provided context, never invent facts, say so when the answer is missing |
+| 5 | Prompt | System prompt: use only the provided context, never invent facts, say so when the answer is missing, end each statement with its source number like [1], quote word for word |
 | 6 | Generate | The selected provider model writes the answer at temperature 0.2 |
-| 7 | Cite | Each distinct file and page becomes a source with a 160-character snippet |
+| 7 | Cite | Each distinct file and page becomes a numbered source with its passage |
+| 8 | Check | `verifyService.js` checks every citation number, every quote and every statement against the numbered sources |
 
 ```mermaid
 pie showData
@@ -245,7 +250,7 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 
 | Check | Command | Result |
 |---|---|---|
-| Server tests | `cd server && npm test` | 17 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image |
+| Server tests | `cd server && npm test` | 25 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download |
 | Server syntax | `node --check` on every file in `server/` | No errors |
 | Frontend build | `npm ci && npm run build` | Pass: 465 kB JavaScript (148 kB gzipped), redesigned interface |
 | Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 18 passed |

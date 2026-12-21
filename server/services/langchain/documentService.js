@@ -151,6 +151,17 @@ class DocumentService {
   }
 
   /**
+   * One document's row, or null
+   */
+  static async getDocument(id) {
+    const rows = await db.query(
+      'SELECT id, user_id, conversation_id, filename, original_filename, mime_type, file_path, file_size, status, created_at FROM documents WHERE id = ? LIMIT 1',
+      [id]
+    );
+    return rows[0] || null;
+  }
+
+  /**
    * Retrieves all chunks for a document or conversation
    */
   static async getChunksByDocumentId(documentId) {

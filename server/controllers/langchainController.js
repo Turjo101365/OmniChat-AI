@@ -2,6 +2,7 @@ const LangChainService = require('../services/langchain/langchainService');
 const DocumentService = require('../services/langchain/documentService');
 const RagService = require('../services/langchain/ragService');
 const retrieverService = require('../services/langchain/retrieverService');
+const fs = require('fs');
 
 class LangChainController {
   /**
@@ -36,6 +37,7 @@ class LangChainController {
         task,
         documentId: documentId ? parseInt(documentId, 10) : null,
         customSystemPrompt,
+        retrievalMode: req.body.mode,
       });
 
       res.status(200).json({
@@ -167,6 +169,77 @@ class LangChainController {
   }
 
   /**
+   * Server-Sent Events stream of a document answer. Events, one JSON object per
+   * `data:` line:
+   *   { type: 'sources', sources, conversationId, userMessage }  before the model starts
+   *   { type: 'token', token }                                    each piece of the answer
+   *   { type: 'done', data }                                      saved messages and the citation check
+   *   { type: 'error', error }
+   */
+  static async streamRag(req, res, next) {
+    const { provider = 'openrouter', model, conversationId, message, documentId, mode } = req.body;
+    const userId = req.user?.id || 1;
+    if (!message || typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ success: false, error: 'Message is required.' });
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const send = (payload) => res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+
+    try {
+      const result = await LangChainService.streamRag({
+        userId,
+        conversationId: conversationId ? parseInt(conversationId, 10) : null,
+        provider,
+        model,
+        message,
+        documentId: documentId ? parseInt(documentId, 10) : null,
+        retrievalMode: mode,
+        signal: controller.signal,
+        onSources: (sources, meta) => send({ type: 'sources', sources, ...meta }),
+        onToken: (token) => send({ type: 'token', token }),
+      });
+      send({ type: 'done', data: result });
+    } catch (error) {
+      if (!controller.signal.aborted) send({ type: 'error', error: error.message });
+    } finally {
+      res.end();
+    }
+  }
+
+  /**
+   * Sends the uploaded file itself, so the app can open a PDF at a cited page
+   */
+  static async getDocumentFile(req, res, next) {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const doc = await DocumentService.getDocument(id);
+      if (!doc || !doc.file_path || !fs.existsSync(doc.file_path)) {
+        return res.status(404).json({ success: false, error: 'Document file not found.' });
+      }
+      res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `inline; filename*=UTF-8''${encodeURIComponent(doc.original_filename || doc.filename)}`
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      fs.createReadStream(doc.file_path).on('error', next).pipe(res);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * RAG Query endpoint with source citations
    */
   static async queryRag(req, res, next) {
@@ -188,6 +261,7 @@ class LangChainController {
       }
 
       const ragResult = await RagService.query({
+        userId: req.user?.id || 1,
         provider,
         model,
         documentId: documentId ? parseInt(documentId, 10) : null,
