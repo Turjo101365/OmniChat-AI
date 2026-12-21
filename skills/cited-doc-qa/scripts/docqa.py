@@ -16,9 +16,10 @@ Commands
   ingest PATH...         add files or folders to the index (unchanged files are skipped)
   list                   show indexed files
   remove PATH...         drop files from the index
-  search "question"      top matching chunks, with ids like C12
-  show C12 [C13 ...]     full text of chunks
-  verify ANSWER.md       check citations and quotes in a drafted answer
+  search "q" ["q2" ...]  top matching chunks, with ids like C12 (several wordings are fused)
+  show C12 [C13 ...]     full text of chunks (--around 1 adds the neighbours)
+  verify ANSWER.md       check citations and quotes in a drafted answer (--json)
+  doctor                 check Python, PDF support and the index
 """
 
 import argparse
@@ -34,20 +35,23 @@ import unicodedata
 import zipfile
 from html.parser import HTMLParser
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 DEFAULT_INDEX = os.path.join(".docqa", "index.json")
 TEXT_EXT = {".txt", ".md", ".markdown", ".rst", ".csv", ".tsv", ".json", ".log", ".yaml", ".yml"}
 HTML_EXT = {".html", ".htm"}
-SUPPORTED = TEXT_EXT | HTML_EXT | {".pdf", ".docx"}
+SUPPORTED = TEXT_EXT | HTML_EXT | {".pdf", ".docx", ".pptx"}
 SKIP_DIRS = {".git", "node_modules", ".docqa", "__pycache__", ".venv", "venv", "dist", "build"}
 NOT_FOUND = "I could not find the answer to that in the provided documents."
+NOT_FOUND_BN = "\u09aa\u09cd\u09b0\u09a6\u09a4\u09cd\u09a4 \u09a8\u09a5\u09bf\u09a4\u09c7 \u098f\u0987 \u09aa\u09cd\u09b0\u09b6\u09cd\u09a8\u09c7\u09b0 \u0989\u09a4\u09cd\u09a4\u09b0 \u0996\u09c1\u0981\u099c\u09c7 \u09aa\u09be\u0987\u09a8\u09bf\u0964"
+RRF_K = 60
 
 # Same defaults as OmniChat AI's RecursiveCharacterTextSplitter setup.
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 200
 SEPARATORS = ["\n\n", "\n", ". ", " ", ""]
 
-TOKEN_RE = re.compile(r"\w+", re.UNICODE)
+# \w plus Indic letters and vowel signs (Bangla, Hindi, ...), without the danda "।"
+TOKEN_RE = re.compile(r"[\w\u0300-\u036F\u0900-\u0963\u0966-\u0DFF]+", re.UNICODE)
 STOPWORDS = set(
     "a an and are as at be but by for from has have how i if in into is it its of on or "
     "that the their there these this to was were what when where which who why will with "
@@ -120,19 +124,38 @@ def read_docx(path):
     return text
 
 
+def _xml_text(xml, para_tag):
+    xml = re.sub(r"</%s>" % para_tag, "\n", xml)
+    text = re.sub(r"<[^>]+>", "", xml)
+    for a, b in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "'"), ("&amp;", "&")):
+        text = text.replace(a, b)
+    return text
+
+
+def read_pptx(path):
+    """One entry per slide, in slide order; speaker notes are left out."""
+    with zipfile.ZipFile(path) as z:
+        names = [n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)]
+        names.sort(key=lambda n: int(re.search(r"(\d+)", n.rsplit("/", 1)[1]).group(1)))
+        return [_xml_text(z.read(n).decode("utf-8", "replace"), "a:p") for n in names]
+
+
 def read_pages(path):
+    """Return (pages, unit): unit is "page", "slide" or None for one-part files."""
     ext = os.path.splitext(path)[1].lower()
     if ext == ".pdf":
-        return read_pdf_pages(path)
+        return read_pdf_pages(path), "page"
+    if ext == ".pptx":
+        return read_pptx(path), "slide"
     if ext == ".docx":
-        return [read_docx(path)]
+        return [read_docx(path)], None
     with open(path, "rb") as fh:
         raw = fh.read().decode("utf-8", "replace")
     if ext in HTML_EXT:
         p = _TextFromHTML()
         p.feed(raw)
         raw = "".join(p.parts)
-    return [raw]
+    return [raw], None
 
 
 # --------------------------------------------------------------------------- chunking
@@ -263,25 +286,31 @@ def cmd_ingest(a):
             skipped += 1
             continue
         drop_file(idx, key)
-        pages = read_pages(path)
+        pages, unit = read_pages(path)
         ids = []
         for pno, page in enumerate(pages, start=1):
             for s, e in chunk_text(page, a.chunk_size, a.overlap):
                 cid = "C%d" % idx["next_id"]
                 idx["next_id"] += 1
+                body = page[s:e]
+                lead = len(body) - len(body.lstrip())
+                trail = len(body.rstrip())
                 idx["chunks"][cid] = {
                     "file": key,
-                    "page": pno if len(pages) > 1 or path.lower().endswith(".pdf") else None,
+                    "unit": unit,
+                    "page": pno if unit else None,
+                    "line_start": page.count("\n", 0, s + lead) + 1,
+                    "line_end": page.count("\n", 0, s + max(trail, 1) - 1) + 1,
                     "start": s,
                     "end": e,
-                    "text": page[s:e],
+                    "text": body,
                 }
                 ids.append(cid)
         if not ids:
             print("warning: no readable text in %s (scanned PDF? it needs OCR first)" % key)
-        idx["files"][key] = {"sha256": digest, "pages": len(pages), "chunk_ids": ids}
+        idx["files"][key] = {"sha256": digest, "pages": len(pages), "unit": unit or "part", "chunk_ids": ids}
         added += 1
-        print("indexed %s: %d page(s), %d chunk(s)" % (key, len(pages), len(ids)))
+        print("indexed %s: %d %s(s), %d chunk(s)" % (key, len(pages), unit or "part", len(ids)))
     save_index(idx, a.index)
     print("done: %d file(s) indexed, %d unchanged, %d chunk(s) total -> %s"
           % (added, skipped, len(idx["chunks"]), a.index))
@@ -293,7 +322,7 @@ def cmd_list(a):
         print("index is empty: run `ingest` first")
         return
     for key, info in sorted(idx["files"].items()):
-        print("%s\t%d page(s)\t%d chunk(s)" % (key, info["pages"], len(info["chunk_ids"])))
+        print("%s\t%d %s(s)\t%d chunk(s)" % (key, info["pages"], info.get("unit", "page"), len(info["chunk_ids"])))
 
 
 def cmd_remove(a):
@@ -305,7 +334,14 @@ def cmd_remove(a):
 
 
 def label(c):
-    return c["file"] + (", page %d" % c["page"] if c.get("page") else "")
+    unit = c.get("unit", "page" if c.get("page") else None)
+    if unit and c.get("page"):
+        return "%s, %s %d" % (c["file"], unit, c["page"])
+    if c.get("line_start"):
+        if c["line_start"] == c["line_end"]:
+            return "%s, line %d" % (c["file"], c["line_start"])
+        return "%s, lines %d-%d" % (c["file"], c["line_start"], c["line_end"])
+    return c["file"]
 
 
 def bm25(idx, query, k, file_filter=None, k1=1.5, b=0.75):
@@ -337,24 +373,38 @@ def bm25(idx, query, k, file_filter=None, k1=1.5, b=0.75):
     return [(s, m, len(q), cid) for s, m, cid in scored[:k]]
 
 
+def fused_search(idx, questions, k, file_filter=None):
+    """BM25 for one wording; reciprocal rank fusion when several wordings are given."""
+    if len(questions) == 1:
+        return [(sc, m, qn, cid) for sc, m, qn, cid in bm25(idx, questions[0], k, file_filter)]
+    fused, best = {}, {}
+    for q in questions:
+        for rank, (sc, m, qn, cid) in enumerate(bm25(idx, q, max(k, 20), file_filter)):
+            fused[cid] = fused.get(cid, 0.0) + 1.0 / (RRF_K + rank + 1)
+            if cid not in best or m / max(qn, 1) > best[cid][0] / max(best[cid][1], 1):
+                best[cid] = (m, qn)
+    ranked = sorted(fused, key=lambda c: (-fused[c], int(c[1:])))[:k]
+    return [(fused[c] * 100, best[c][0], best[c][1], c) for c in ranked]
+
+
 def cmd_search(a):
     idx = load_index(a.index)
     if not idx["chunks"]:
         die("index is empty: run `ingest` on the documents first")
-    hits = bm25(idx, a.question, a.k, a.file)
+    hits = fused_search(idx, a.questions, a.k, a.file)
     if a.json:
         print(json.dumps([
-            {"id": cid, "source": label(idx["chunks"][cid]), "score": round(s, 3),
+            {"id": cid, "source": label(idx["chunks"][cid]), "score": round(sc, 3),
              "terms_matched": m, "terms_total": qn, "text": idx["chunks"][cid]["text"]}
-            for s, m, qn, cid in hits], ensure_ascii=False, indent=2))
+            for sc, m, qn, cid in hits], ensure_ascii=False, indent=2))
         return
     if not hits:
         print("NO_MATCH: no chunk shares a meaningful word with the question.")
         print("Try other words or synonyms. If those fail too, answer: " + NOT_FOUND)
         return
-    for s, m, qn, cid in hits:
+    for sc, m, qn, cid in hits:
         c = idx["chunks"][cid]
-        print("=== [%s] %s  (score %.2f, %d/%d query terms) ===" % (cid, label(c), s, m, qn))
+        print("=== [%s] %s  (score %.2f, %d/%d query terms) ===" % (cid, label(c), sc, m, qn))
         print(c["text"].strip())
         print()
     if hits[0][1] / max(hits[0][2], 1) < 0.34:
@@ -363,8 +413,21 @@ def cmd_search(a):
 
 def cmd_show(a):
     idx = load_index(a.index)
+    wanted = []
     for cid in a.ids:
-        cid = cid.strip("[]").upper()
+        cid = cid.strip("[],").upper()
+        c = idx["chunks"].get(cid)
+        if not c or not a.around:
+            wanted.append(cid)
+            continue
+        order = idx["files"].get(c["file"], {}).get("chunk_ids", [cid])
+        pos = order.index(cid) if cid in order else 0
+        wanted.extend(order[max(0, pos - a.around): pos + a.around + 1])
+    seen = set()
+    for cid in wanted:
+        if cid in seen:
+            continue
+        seen.add(cid)
         c = idx["chunks"].get(cid)
         if not c:
             print("=== [%s] not in index ===" % cid)
@@ -372,6 +435,35 @@ def cmd_show(a):
         print("=== [%s] %s ===" % (cid, label(c)))
         print(c["text"].strip())
         print()
+
+
+def cmd_doctor(a):
+    ok = True
+    print("docqa %s, Python %s" % (VERSION, sys.version.split()[0]))
+    if sys.version_info < (3, 8):
+        ok = False
+        print("FAIL  Python 3.8 or newer is needed")
+    try:
+        import pypdf  # type: ignore  # noqa: F401
+        print("ok    PDF support: pypdf")
+    except ImportError:
+        if shutil.which("pdftotext"):
+            print("ok    PDF support: pdftotext")
+        else:
+            print("warn  no PDF support: install `pypdf` (pip) or poppler's `pdftotext`; other file types work")
+    idx = load_index(a.index)
+    print("ok    index %s: %d file(s), %d chunk(s)" % (a.index, len(idx["files"]), len(idx["chunks"])))
+    missing = [f for f in idx["files"] if not os.path.exists(f)]
+    for f in missing:
+        print("warn  indexed file no longer exists: %s (run `remove`)" % f)
+    folder = os.path.dirname(os.path.abspath(a.index)) or "."
+    probe = folder if os.path.isdir(folder) else os.path.dirname(folder) or "."
+    if not os.access(probe, os.W_OK):
+        ok = False
+        print("FAIL  cannot write the index folder %s" % folder)
+    print("ready" if ok else "not ready")
+    if not ok:
+        sys.exit(1)
 
 
 # --------------------------------------------------------------------------- verify
@@ -411,7 +503,7 @@ def cmd_verify(a):
                 problems.append("unknown citation [%s] in: %s" % (cid, sent[:120]))
             elif cid not in cited:
                 cited.append(cid)
-        if NOT_FOUND.lower().rstrip(".") in sent.lower():
+        if NOT_FOUND.lower().rstrip(".") in sent.lower() or NOT_FOUND_BN.rstrip("\u0964") in sent:
             continue
         words = TOKEN_RE.findall(re.sub(r"\[[^\]]*\]", "", sent))
         framing = sent.rstrip().endswith(":") and not re.search(r"\d", sent)
@@ -423,13 +515,14 @@ def cmd_verify(a):
                 problems.append('quote has no valid citation: "%s"' % q[:100])
             elif not any(squash(q) in squash(p) for p in pool):
                 problems.append('quote not found in cited chunk(s) %s: "%s"' % (",".join(ids), q[:100]))
+    sources = [{"id": c, "source": label(idx["chunks"][c])} for c in cited if c in idx["chunks"]]
+    if getattr(a, "json", False):
+        print(json.dumps({"passed": not problems, "sources": sources, "problems": problems},
+                         ensure_ascii=False, indent=2))
+        sys.exit(1 if problems else 0)
     print("Sources:")
-    if cited:
-        for cid in cited:
-            if cid in idx["chunks"]:
-                print("- [%s] %s" % (cid, label(idx["chunks"][cid])))
-    else:
-        print("- none")
+    for src in sources or [{"id": None, "source": None}]:
+        print("- [%s] %s" % (src["id"], src["source"]) if src["id"] else "- none")
     if problems:
         print("\nFAILED (%d problem(s)):" % len(problems))
         for p in problems:
@@ -462,7 +555,8 @@ def main(argv=None):
     p.set_defaults(fn=cmd_remove)
 
     p = sub.add_parser("search", help="find the chunks that best match a question")
-    p.add_argument("question")
+    p.add_argument("questions", nargs="+", metavar="question",
+                   help="one or more wordings of the question; several are fused")
     p.add_argument("-k", type=int, default=6)
     p.add_argument("--file", help="only search files whose path contains this text")
     p.add_argument("--json", action="store_true")
@@ -470,11 +564,16 @@ def main(argv=None):
 
     p = sub.add_parser("show", help="print full chunks by id")
     p.add_argument("ids", nargs="+")
+    p.add_argument("--around", type=int, default=0, help="also print N neighbouring chunks on each side")
     p.set_defaults(fn=cmd_show)
 
     p = sub.add_parser("verify", help="check citations and quotes in an answer")
     p.add_argument("answer", help="answer file, or - for stdin")
+    p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_verify)
+
+    p = sub.add_parser("doctor", help="check Python, PDF support and the index")
+    p.set_defaults(fn=cmd_doctor)
 
     a = ap.parse_args(argv)
     if a.cmd == "ingest" and a.overlap >= a.chunk_size:

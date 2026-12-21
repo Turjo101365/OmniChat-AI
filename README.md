@@ -19,6 +19,8 @@
   <img src="https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white" alt="MySQL">
   <img src="https://img.shields.io/badge/agent%20skill-cited--doc--qa-D97757" alt="Agent skill cited-doc-qa">
   <img src="https://img.shields.io/badge/app-live%20on%20Render-46E3B7?logo=render&logoColor=black" alt="Live on Render">
+  <img src="https://github.com/Turjo101365/OmniChat-AI/actions/workflows/ci.yml/badge.svg" alt="CI">
+  <img src="https://img.shields.io/github/v/release/Turjo101365/OmniChat-AI" alt="Latest release">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 </p>
 
@@ -52,6 +54,7 @@
 - [Limitations](#limitations)
 - [Security and privacy](#security-and-privacy)
 - [AI disclosure](#ai-disclosure)
+- [Contributing](#contributing)
 - [Credits](#credits)
 - [Team](#team)
 
@@ -101,7 +104,7 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 
 ## Screenshots
 
-Every page, one picture each. Captured from a local run of the front end; no provider keys were configured, so no replies are shown.
+Every page, one picture each, captured before the December 2026 redesign from a local run with no provider keys, so no replies are shown. New screenshots of the redesigned interface are still to come.
 
 <table>
 <tr><td width="50%" valign="top"><img src="docs/screens/pages/home.webp" alt="Landing"><br><sub><b>Landing</b></sub></td><td width="50%" valign="top"><img src="docs/screens/pages/features.webp" alt="Features"><br><sub><b>Features</b></sub></td></tr>
@@ -165,8 +168,8 @@ sequenceDiagram
 
 | # | Step | What it does |
 |---|---|---|
-| 1 | Parse | `pdf-parse` reads PDFs; text, Markdown, CSV and JSON are read as text |
-| 2 | Chunk | `RecursiveCharacterTextSplitter`, 1,000 characters with 200 overlap; chunks and their page saved in `document_chunks` |
+| 1 | Parse | `pdf-parse` reads PDFs page by page; text, Markdown, CSV and JSON are read as text |
+| 2 | Chunk | `RecursiveCharacterTextSplitter`, 1,000 characters with 200 overlap, one page at a time so every chunk has its exact page; saved in `document_chunks` |
 | 3 | Embed | Built-in 384-dimension local vectorizer by default, or OpenRouter embeddings with `EMBEDDING_PROVIDER=openrouter` |
 | 4 | Retrieve | In-memory vector store, top 4 chunks by cosine similarity |
 | 5 | Prompt | System prompt: use only the provided context, never invent facts, say so when the answer is missing |
@@ -211,16 +214,18 @@ flowchart LR
 |---|---|---|
 | Runs as | React UI, Express server, MySQL, login | One Python script (standard library only) |
 | Who writes the answer | A provider model, with keys on the server | The coding agent you already use; no keys |
-| Search | Local vectorizer, estimated PDF pages | BM25 ranking, real PDF pages, works for Bangla |
+| Search | Local vectorizer, real PDF pages | BM25 ranking with several wordings fused, works for Bangla |
 | Grounding | Prompt rule | Prompt rule plus `verify`, which rejects unknown citations, quotes not in the cited chunk and uncited claims |
-| Files | PDF, TXT, Markdown, CSV, JSON | PDF, Word, Markdown, text, HTML, CSV, JSON, YAML |
+| Citations | File and page | PDF page, slide number, or line range in text and Word files |
+| Files | PDF, TXT, Markdown, CSV, JSON | PDF, Word, PowerPoint, Markdown, text, HTML, CSV, JSON, YAML |
+| Quality checks | Server tests | 18 unit tests and 15 English and Bangla retrieval evals |
 
 ```bash
 cp -r skills/cited-doc-qa ~/.claude/skills/       # Claude Code; other agents use their own skills folder
 bash skills/cited-doc-qa/scripts/selftest.sh      # indexes the fictional samples and checks verify
 ```
 
-Then ask your agent something like "What does contracts/lease.pdf say about the deposit? Cite the page." Details: [skills/cited-doc-qa/README.md](skills/cited-doc-qa/README.md).
+Then ask your agent something like "What does contracts/lease.pdf say about the deposit? Cite the page." A full worked run, including an answer that `verify` rejects, is in [examples/demo.md](skills/cited-doc-qa/examples/demo.md). Details: [skills/cited-doc-qa/README.md](skills/cited-doc-qa/README.md).
 
 ## Providers
 
@@ -232,16 +237,18 @@ Then ask your agent something like "What does contracts/lease.pdf say about the 
 
 ## Results
 
-Checked on 21 December 2026 on a clean clone of `main`.
+Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same checks on every push and pull request (`.github/workflows/ci.yml`).
 
 | Check | Command | Result |
 |---|---|---|
-| Frontend build | `npm ci && npx vite build` | Pass: 466 kB JavaScript (145 kB gzipped), 35 kB CSS |
-| Server syntax | `node --check` on every file in `server/` | 40 files, no errors |
-| Agent skill | `bash skills/cited-doc-qa/scripts/selftest.sh` | Pass: accepts a correct cited answer, rejects a wrong quote and an uncited claim |
-| Skill file types | `docqa.py ingest` on sample files | PDF (with `pypdf` and with `pdftotext`), Word, Markdown and Bangla text indexed; a blank PDF is reported as needing OCR |
+| Server tests | `cd server && npm test` | 8 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused |
+| Server syntax | `node --check` on every file in `server/` | No errors |
+| Frontend build | `npm ci && npm run build` | Pass: 465 kB JavaScript (148 kB gzipped), redesigned interface |
+| Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 18 passed |
+| Skill retrieval evals | `python3 skills/cited-doc-qa/scripts/eval.py` | 15 of 15 found in the top 3, 14 of 15 ranked first (English and Bangla) |
+| Skill self-test | `bash skills/cited-doc-qa/scripts/selftest.sh` | Pass |
 
-The web app has no automated test suite yet, so its chat and document answers were not checked here.
+Server tests need neither MySQL nor provider keys: the database falls back to its in-memory store and a fake chat model stands in for the provider. Real provider answers were not checked here.
 
 ## Quick start
 
@@ -295,14 +302,15 @@ Settings come from `.env`; see `.env.example`.
 | Embeddings | If OpenRouter embeddings cannot start, search falls back to the local vectorizer |
 | Grounding | No matching chunk means the app says so instead of asking the model to guess |
 | Errors | `errorHandler.js` removes secrets and credentials from error messages |
-| Database | Prepared statements through `mysql2` everywhere |
+| Database | Prepared statements through `mysql2` everywhere; if MySQL is unreachable, an in-memory store keeps chats, uploads and document answers working until restart |
+| Tests | `npm test` in `server/` and the skill's tests run in CI on every push |
 
 ## Limitations
 
 - Answer quality depends on the upstream model and the API keys you configure.
 - The vector store is in memory, so embeddings are rebuilt after a restart (chunks stay in MySQL).
-- PDF page numbers in the web app are estimated from text length; the agent skill reads real pages.
-- The web app has no automated test suite yet; the agent skill has a self-test.
+- Server tests cover the document pipeline and two routes; chat streaming, providers and the frontend have no automated tests yet.
+- The in-memory database fallback loses everything on restart.
 - The screenshots come from a local run with no provider keys, so no replies are shown.
 
 ## Security and privacy
@@ -315,6 +323,18 @@ Settings come from `.env`; see `.env.example`.
 ## AI disclosure
 
 - **Claude Code (Anthropic):** built the `cited-doc-qa` agent skill and rewrote this README in December 2026, directed by the author.
+
+## Contributing
+
+Bug reports, fixes and new provider integrations are welcome.
+
+| | |
+|---|---|
+| **Start here** | [CONTRIBUTING.md](CONTRIBUTING.md): setup, the checks CI runs, and guidelines |
+| **Report a bug or idea** | [Issue forms](https://github.com/Turjo101365/OmniChat-AI/issues/new/choose) |
+| **Security problem** | [SECURITY.md](SECURITY.md): report privately, not in a public issue |
+| **Conduct** | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
+| **What changed** | [CHANGELOG.md](CHANGELOG.md) |
 
 ## Credits
 
