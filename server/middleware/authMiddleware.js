@@ -1,37 +1,43 @@
-const jwt = require('jsonwebtoken');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'ai-chatbot-secure-secret-key-change-in-prod';
+const authService = require('../services/authService');
 
 /**
- * Authentication middleware that extracts user context.
- * In development or single-user mode, defaults to user ID 1 (Demo User)
- * while also supporting Bearer JWT tokens when provided.
+ * Reads the Bearer token and sets req.user.
+ *
+ * Every visitor has an account (the app starts a guest one on first visit), so
+ * a request without a valid token is refused. AUTH_REQUIRED=false restores the
+ * old single-user mode, where requests without a token act as the demo user.
  */
+function authRequired() {
+  return String(process.env.AUTH_REQUIRED || 'true').toLowerCase() !== 'false';
+}
+
 function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization;
 
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.split(' ')[1];
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
-      req.user = decoded;
+      const decoded = authService.verifyToken(authHeader.slice(7));
+      req.user = { id: decoded.id, name: decoded.name, guest: Boolean(decoded.guest) };
       return next();
     } catch (err) {
-      // If invalid token provided, return 401
       return res.status(401).json({
         success: false,
-        error: 'Invalid or expired authorization token.',
+        error: 'Your session has expired. Reload the page to start a new one.',
       });
     }
   }
 
-  // Fallback to demo default user
-  req.user = {
-    id: 1,
-    name: 'Demo User',
-    email: 'demo@example.com',
-  };
-  next();
+  if (!authRequired()) {
+    req.user = { id: 1, name: 'Demo User', guest: false };
+    return next();
+  }
+
+  return res.status(401).json({
+    success: false,
+    error: 'Sign in, or open the app to start a guest session.',
+  });
 }
+
+authMiddleware.authRequired = authRequired;
 
 module.exports = authMiddleware;

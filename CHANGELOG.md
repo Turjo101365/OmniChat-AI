@@ -10,9 +10,13 @@ All notable changes to OmniChat AI. The `cited-doc-qa` skill has its own [change
 - Live citations: `POST /api/langchain/rag/stream` sends the numbered sources first, then the answer piece by piece. In the app, each [n] in an answer is a button that opens the cited PDF page beside the passage the model saw; a Stop button ends the answer early.
 - Citation check on every document answer (`verifyService.js`, same rules as the skill's `verify`): unknown source numbers, quotes not found in the cited source, statements without a citation and citations with little word overlap are listed under the answer.
 - `GET /api/langchain/documents/{id}/file` returns the uploaded file.
+- Accounts: a private guest session starts on the first visit (`POST /api/auth/guest`), and `register` turns it into a named account that keeps its chats and documents; `login` and `me` too. Passwords are hashed with bcrypt, tokens are JWTs, sign-in routes are rate limited.
+- Per-user privacy: conversations, messages, documents, files, document answers and LangGraph state are checked against the signed-in user; anyone else's id answers 404. `AUTH_REQUIRED=false` keeps the old single-user mode.
 - OCR with Tesseract (tesseract.js, offline language data from npm): scanned PDF pages and PNG, JPG, WEBP and BMP uploads become searchable, with the page marked as OCR. `OCR_ENABLED`, `OCR_LANGS` (`eng`, `eng+ben`), `OCR_MIN_CHARS`, `OCR_MAX_PAGES`.
 
 ### Changed
+- The database falls back to memory only when MySQL cannot be reached; a failing query is now an error instead of being written to memory.
+- Rate limits read the visitor's IP behind a proxy (`TRUST_PROXY`).
 - The document prompt numbers its sources and asks the model to cite them like [1]; chunks from one page share a number.
 - The local vectorizer now reads letters in any script, so Bangla text gets real vectors (model id `local-hash-384-v2`).
 
