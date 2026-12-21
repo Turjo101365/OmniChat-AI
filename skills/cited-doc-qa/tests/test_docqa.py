@@ -7,11 +7,13 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -164,6 +166,63 @@ class CliTest(unittest.TestCase):
         code, out = run("doctor", index=self.index, check=False)
         self.assertEqual(code, 0, out)
         self.assertIn("ready", out)
+
+
+class SpreadsheetTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.index = os.path.join(self.tmp, "index.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_sample_sheets_are_cited_by_sheet_and_cells(self):
+        run("ingest", os.path.join(SAMPLES, "farm-inputs.xlsx"), index=self.index)
+        _, out = run("search", "price of a bag of urea fertilizer", index=self.index)
+        self.assertIn("farm-inputs.xlsx, sheet Prices, A1:D6", out)
+        self.assertIn("Item = Urea fertilizer | Unit = 50 kg bag | Price (BDT) = 1350", out)
+
+    def test_dates_are_shown_as_dates(self):
+        sheets = dict((name, text) for name, text, _, _ in docqa.read_xlsx(os.path.join(SAMPLES, "farm-inputs.xlsx")))
+        self.assertIn("Sowing date = 2026-07-15", sheets["Schedule"])
+        self.assertIn("আমন মৌসুম", sheets["Schedule"])
+
+    def test_shared_strings_cached_formulas_and_cell_ranges(self):
+        path = os.path.join(self.tmp, "ledger.xlsx")
+        ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+        rel = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+        rows = ['<row r="3"><c r="B3" t="s"><v>0</v></c><c r="C3" t="s"><v>1</v></c></row>']
+        for r in range(4, 64):
+            rows.append('<row r="%d"><c r="B%d" t="s"><v>2</v></c><c r="C%d"><v>%d</v></c></row>' % (r, r, r, r * 10))
+        rows.append('<row r="64"><c r="B64" t="s"><v>3</v></c><c r="C64"><f>SUM(C4:C63)</f><v>20070</v></c></row>')
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("xl/workbook.xml", '<workbook %s %s><sheets><sheet name="Ledger" sheetId="1" r:id="rId1"/></sheets></workbook>' % (ns, rel))
+            z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>')
+            z.writestr("xl/sharedStrings.xml", '<sst %s><si><t>Entry</t></si><si><t>Amount</t></si><si><r><t>Monthly </t></r><r><t>fee</t></r></si><si><t>Grand total</t></si></sst>' % ns)
+            z.writestr("xl/worksheets/sheet1.xml", '<worksheet %s><sheetData>%s</sheetData></worksheet>' % (ns, "".join(rows)))
+        run("ingest", path, "--chunk-size", "400", "--overlap", "0", index=self.index)
+        idx = json.load(open(self.index, encoding="utf-8"))
+        chunks = list(idx["chunks"].values())
+        self.assertGreater(len(chunks), 1, "a long sheet is split into several chunks")
+        self.assertTrue(all(c["sheet"] == "Ledger" for c in chunks))
+        last = [c for c in chunks if "Grand total" in c["text"]][0]
+        self.assertIn("Entry = Grand total | Amount = 20070", last["text"])
+        self.assertTrue(last["cells"].endswith("C64"), last["cells"])
+        self.assertIn("Entry = Monthly fee | Amount = 40", chunks[0]["text"])
+        self.assertTrue(chunks[0]["cells"].startswith("A3:"), chunks[0]["cells"])
+        # every row line in a chunk lies inside the chunk's cell range
+        for c in chunks:
+            first, last_row = [int(x[1:]) for x in c["cells"].split(":")]
+            for n in re.findall(r"Row (\d+):", c["text"]):
+                self.assertTrue(first <= int(n) <= last_row, (n, c["cells"]))
+
+    def test_verify_accepts_a_quote_from_a_sheet(self):
+        run("ingest", os.path.join(SAMPLES, "farm-inputs.xlsx"), index=self.index)
+        idx = json.load(open(self.index, encoding="utf-8"))
+        cid = [k for k, c in idx["chunks"].items() if c.get("sheet") == "Prices"][0]
+        answer = 'Tractor hire costs "Price (BDT) = 2200" per acre [%s].' % cid
+        code, out = run("verify", "-", index=self.index, stdin=answer, check=False)
+        self.assertEqual(code, 0, out)
 
 
 if __name__ == "__main__":

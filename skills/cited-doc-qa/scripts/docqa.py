@@ -8,6 +8,8 @@ The agent running the skill is the language model. This script only does the
 parts that must be exact and repeatable: reading files, chunking, retrieval,
 and checking that every citation in an answer points at real text.
 
+Spreadsheets (.xlsx) are read sheet by sheet and cited by sheet and cell range.
+
 Everything stays on the local disk. No network calls, no API keys.
 Python 3.8+ standard library only. PDF text needs either the `pypdf` package
 or the `pdftotext` command (poppler); the script tells you if neither exists.
@@ -35,11 +37,11 @@ import unicodedata
 import zipfile
 from html.parser import HTMLParser
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 DEFAULT_INDEX = os.path.join(".docqa", "index.json")
 TEXT_EXT = {".txt", ".md", ".markdown", ".rst", ".csv", ".tsv", ".json", ".log", ".yaml", ".yml"}
 HTML_EXT = {".html", ".htm"}
-SUPPORTED = TEXT_EXT | HTML_EXT | {".pdf", ".docx", ".pptx"}
+SUPPORTED = TEXT_EXT | HTML_EXT | {".pdf", ".docx", ".pptx", ".xlsx", ".xlsm"}
 SKIP_DIRS = {".git", "node_modules", ".docqa", "__pycache__", ".venv", "venv", "dist", "build"}
 NOT_FOUND = "I could not find the answer to that in the provided documents."
 NOT_FOUND_BN = "\u09aa\u09cd\u09b0\u09a6\u09a4\u09cd\u09a4 \u09a8\u09a5\u09bf\u09a4\u09c7 \u098f\u0987 \u09aa\u09cd\u09b0\u09b6\u09cd\u09a8\u09c7\u09b0 \u0989\u09a4\u09cd\u09a4\u09b0 \u0996\u09c1\u0981\u099c\u09c7 \u09aa\u09be\u0987\u09a8\u09bf\u0964"
@@ -140,9 +142,157 @@ def read_pptx(path):
         return [_xml_text(z.read(n).decode("utf-8", "replace"), "a:p") for n in names]
 
 
+# --------------------------------------------------------------------------- spreadsheets
+
+XLSX_NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+# Built-in number formats that show a date or time
+DATE_FMT_IDS = set(range(14, 23)) | set(range(45, 48))
+
+
+def col_letters(n):
+    """1 -> A, 27 -> AA"""
+    out = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        out = chr(65 + r) + out
+    return out
+
+
+def col_number(letters):
+    n = 0
+    for ch in letters:
+        n = n * 26 + (ord(ch) - 64)
+    return n
+
+
+def _xlsx_date(serial):
+    import datetime
+    try:
+        value = float(serial)
+    except ValueError:
+        return serial
+    base = datetime.datetime(1899, 12, 30)
+    stamp = base + datetime.timedelta(days=value)
+    if value == int(value):
+        return stamp.strftime("%Y-%m-%d")
+    return stamp.strftime("%Y-%m-%d %H:%M")
+
+
+def _xlsx_number(raw):
+    try:
+        f = float(raw)
+    except ValueError:
+        return raw
+    if f == int(f) and abs(f) < 1e15:
+        return str(int(f))
+    return ("%.10g" % f)
+
+
+def read_xlsx(path):
+    """Read every sheet of an .xlsx file.
+
+    Returns a list of (sheet_name, text, rows, last_col): one text line per
+    non-empty row, written as "Row 7: Item = Urea | Price (BDT) = 1350" when the
+    first row looks like headers, or "Row 7: A7 = Urea | B7 = 1350" otherwise.
+    `rows` lists the sheet row number of each text line, for cell citations.
+    Formulas show their saved value, or the formula itself when none was saved.
+    """
+    import xml.etree.ElementTree as ET
+
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        shared = []
+        if "xl/sharedStrings.xml" in names:
+            root = ET.fromstring(z.read("xl/sharedStrings.xml"))
+            for si in root.findall("m:si", XLSX_NS):
+                shared.append("".join(t.text or "" for t in si.iter("{%s}t" % XLSX_NS["m"])))
+
+        date_styles = set()
+        if "xl/styles.xml" in names:
+            styles = ET.fromstring(z.read("xl/styles.xml"))
+            custom_dates = set()
+            for fmt in styles.findall("m:numFmts/m:numFmt", XLSX_NS):
+                code = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", fmt.get("formatCode", "")).lower()
+                if re.search(r"[dmy]", code) and not re.search(r"[0#]", code):
+                    custom_dates.add(int(fmt.get("numFmtId", "0")))
+            for i, xf in enumerate(styles.findall("m:cellXfs/m:xf", XLSX_NS)):
+                fid = int(xf.get("numFmtId", "0"))
+                if fid in DATE_FMT_IDS or fid in custom_dates:
+                    date_styles.add(i)
+
+        rels = {}
+        if "xl/_rels/workbook.xml.rels" in names:
+            for rel in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")):
+                target = rel.get("Target", "")
+                target = target.lstrip("/") if target.startswith("/") else "xl/" + target
+                rels[rel.get("Id")] = os.path.normpath(target).replace(os.sep, "/")
+
+        sheets = []
+        workbook = ET.fromstring(z.read("xl/workbook.xml"))
+        for sheet in workbook.findall("m:sheets/m:sheet", XLSX_NS):
+            target = rels.get(sheet.get("{%s}id" % REL_NS))
+            if not target or target not in names:
+                continue
+            root = ET.fromstring(z.read(target))
+            grid = []  # (row number, {col: value})
+            for row in root.findall("m:sheetData/m:row", XLSX_NS):
+                cells = {}
+                for c in row.findall("m:c", XLSX_NS):
+                    ref = c.get("r", "")
+                    m = re.match(r"([A-Z]+)(\d+)", ref)
+                    if not m:
+                        continue
+                    kind = c.get("t", "n")
+                    v = c.find("m:v", XLSX_NS)
+                    raw = v.text if v is not None and v.text is not None else None
+                    if kind == "s" and raw is not None:
+                        value = shared[int(raw)] if int(raw) < len(shared) else ""
+                    elif kind == "inlineStr":
+                        value = "".join(t.text or "" for t in c.iter("{%s}t" % XLSX_NS["m"]))
+                    elif kind == "b":
+                        value = "TRUE" if raw == "1" else "FALSE"
+                    elif raw is None:
+                        f = c.find("m:f", XLSX_NS)
+                        value = "(formula =%s, no saved result)" % f.text if f is not None and f.text else ""
+                    elif kind in ("str", "e"):
+                        value = raw
+                    elif int(c.get("s", "0")) in date_styles:
+                        value = _xlsx_date(raw)
+                    else:
+                        value = _xlsx_number(raw)
+                    value = re.sub(r"\s+", " ", value).strip()
+                    if value:
+                        cells[col_number(m.group(1))] = value
+                if cells:
+                    grid.append((int(row.get("r") or len(grid) + 1), cells))
+            if not grid:
+                continue
+            last_col = max(max(cells) for _, cells in grid)
+            first_row, first = grid[0]
+            headers = None
+            if len(grid) > 1 and all(not re.fullmatch(r"[-+]?[\d.,]+", v) for v in first.values()):
+                headers = first
+            lines, rows = [], []
+            for rno, cells in grid:
+                if headers is not None and rno == first_row:
+                    lines.append("Columns: " + " | ".join("%s = %s" % (col_letters(c), headers[c]) for c in sorted(headers)))
+                else:
+                    parts = []
+                    for c in sorted(cells):
+                        key = headers.get(c) if headers and c in headers else "%s%d" % (col_letters(c), rno)
+                        parts.append("%s = %s" % (key, cells[c]))
+                    lines.append("Row %d: %s" % (rno, " | ".join(parts)))
+                rows.append(rno)
+            sheets.append((sheet.get("name", "Sheet"), "\n".join(lines) + "\n", rows, last_col))
+        return sheets
+
+
 def read_pages(path):
-    """Return (pages, unit): unit is "page", "slide" or None for one-part files."""
+    """Return (pages, unit): unit is "page", "slide", "sheet" or None for one-part files."""
     ext = os.path.splitext(path)[1].lower()
+    if ext in (".xlsx", ".xlsm"):
+        return read_xlsx(path), "sheet"
     if ext == ".pdf":
         return read_pdf_pages(path), "page"
     if ext == ".pptx":
@@ -287,6 +437,9 @@ def cmd_ingest(a):
             continue
         drop_file(idx, key)
         pages, unit = read_pages(path)
+        sheets = pages if unit == "sheet" else None
+        if sheets is not None:
+            pages = [text for _, text, _, _ in sheets]
         ids = []
         for pno, page in enumerate(pages, start=1):
             for s, e in chunk_text(page, a.chunk_size, a.overlap):
@@ -305,6 +458,13 @@ def cmd_ingest(a):
                     "end": e,
                     "text": body,
                 }
+                if sheets is not None:
+                    name, _, rows, last_col = sheets[pno - 1]
+                    c = idx["chunks"][cid]
+                    first_row = rows[min(c["line_start"], len(rows)) - 1]
+                    last_row = rows[min(c["line_end"], len(rows)) - 1]
+                    c["sheet"] = name
+                    c["cells"] = "A%d:%s%d" % (first_row, col_letters(last_col), last_row)
                 ids.append(cid)
         if not ids:
             print("warning: no readable text in %s (scanned PDF? it needs OCR first)" % key)
@@ -334,6 +494,8 @@ def cmd_remove(a):
 
 
 def label(c):
+    if c.get("sheet"):
+        return "%s, sheet %s, %s" % (c["file"], c["sheet"], c["cells"])
     unit = c.get("unit", "page" if c.get("page") else None)
     if unit and c.get("page"):
         return "%s, %s %d" % (c["file"], unit, c["page"])

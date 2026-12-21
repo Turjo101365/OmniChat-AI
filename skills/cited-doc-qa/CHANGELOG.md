@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 (21 December 2026)
+
+- Excel (`.xlsx`, `.xlsm`) support with the standard library only: every sheet is read row by row as `Row 7: Item = Urea | Price (BDT) = 1350` (headers from the first row), dates are shown as dates, formulas show their saved result, and citations name the sheet and cell range, for example `farm-inputs.xlsx, sheet Prices, A1:D6`.
+- New fictional sample `farm-inputs.xlsx`, 4 spreadsheet unit tests (22 in all) and 2 spreadsheet evals (17 in all).
+
 ## 1.1.0 (21 December 2026)
 
 - PowerPoint (`.pptx`) support, cited by slide.

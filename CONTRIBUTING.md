@@ -27,6 +27,8 @@ Run the same checks as CI (`.github/workflows/ci.yml`):
 ```bash
 cd server && npm test && cd ..                                  # server tests, no MySQL or keys needed
 npm run build                                                    # frontend build
+npx playwright install chromium && npm run test:e2e              # end-to-end tests (after the build)
+docker build -t omnichat-ai .                                    # if you changed the Dockerfile
 cd skills/cited-doc-qa && python3 -m unittest discover -s tests  # if you changed the skill
 python3 scripts/eval.py                                          # retrieval evals for the skill
 ```

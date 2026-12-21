@@ -228,11 +228,11 @@ flowchart LR
 |---|---|---|
 | Runs as | React UI, Express server, MySQL, login | One Python script (standard library only) |
 | Who writes the answer | A provider model, with keys on the server | The coding agent you already use; no keys |
-| Search | Local vectorizer, real PDF pages | BM25 ranking with several wordings fused, works for Bangla |
-| Grounding | Prompt rule | Prompt rule plus `verify`, which rejects unknown citations, quotes not in the cited chunk and uncited claims |
-| Citations | File and page | PDF page, slide number, or line range in text and Word files |
-| Files | PDF, TXT, Markdown, CSV, JSON | PDF, Word, PowerPoint, Markdown, text, HTML, CSV, JSON, YAML |
-| Quality checks | Server tests | 18 unit tests and 15 English and Bangla retrieval evals |
+| Search | Hybrid: BM25 plus local vectors, real PDF pages | BM25 ranking with several wordings fused, works for Bangla |
+| Grounding | Prompt rule plus a citation check on every answer | Prompt rule plus `verify`, which rejects unknown citations, quotes not in the cited chunk and uncited claims |
+| Citations | File and page, clickable, opens the PDF page | PDF page, slide number, sheet and cell range, or line range in text and Word files |
+| Files | PDF (OCR for scans), images, TXT, Markdown, CSV, JSON | PDF, Word, PowerPoint, Excel, Markdown, text, HTML, CSV, JSON, YAML |
+| Quality checks | Server tests | 22 unit tests and 17 English, Bangla and spreadsheet retrieval evals |
 
 ```bash
 cp -r skills/cited-doc-qa ~/.claude/skills/       # Claude Code; other agents use their own skills folder
@@ -255,12 +255,13 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 
 | Check | Command | Result |
 |---|---|---|
-| Server tests | `cd server && npm test` | 37 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations, prices, token tracking and the usage summary |
+| Server tests | `cd server && npm test` | 39 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations, prices, token tracking and the usage summary, the end-to-end stand-in model |
 | Server syntax | `node --check` on every file in `server/` | No errors |
 | Frontend build | `npm ci && npm run build` | Pass: 492 kB JavaScript (155 kB gzipped) |
 | Docker image | `docker build .`, then `/api/health` and a guest session | Runs in CI on every push |
-| Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 18 passed |
-| Skill retrieval evals | `python3 skills/cited-doc-qa/scripts/eval.py` | 15 of 15 found in the top 3, 14 of 15 ranked first (English and Bangla) |
+| End-to-end tests | `npm run build && npx playwright install chromium && npm run test:e2e` | 10 Playwright tests in Chromium, desktop and phone size: guest session, dark mode, PDF upload, streamed answer with a clickable citation that opens page 2, citation check, usage page, privacy between two visitors, creating an account. CI runs them with a stand-in model (`E2E_FAKE_MODEL=true`, refused in production) |
+| Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 22 passed |
+| Skill retrieval evals | `python3 skills/cited-doc-qa/scripts/eval.py` | 17 of 17 found in the top 3, 16 of 17 ranked first (English, Bangla and spreadsheets) |
 | Skill self-test | `bash skills/cited-doc-qa/scripts/selftest.sh` | Pass |
 
 Server tests need neither MySQL nor provider keys: the database falls back to its in-memory store and a fake chat model stands in for the provider. Real provider answers were not checked here.
@@ -342,7 +343,7 @@ Settings come from `.env`; see `.env.example`.
 
 - Answer quality depends on the upstream model and the API keys you configure.
 - OCR adds a few seconds per scanned page, and handwriting or low-quality scans come out poorly.
-- Server tests cover the document pipeline and two routes; chat streaming, providers and the frontend have no automated tests yet.
+- The end-to-end tests use a stand-in model, so real provider answers are not tested automatically.
 - The in-memory database fallback loses everything on restart.
 - The screenshots come from a local run with no provider keys, so no replies are shown.
 
@@ -356,7 +357,7 @@ Settings come from `.env`; see `.env.example`.
 
 ## AI disclosure
 
-- **Claude Code (Anthropic):** built the `cited-doc-qa` agent skill and rewrote this README in December 2026, directed by the author.
+- **Claude Code (Anthropic):** built the `cited-doc-qa` agent skill and rewrote this README in December 2026, and added hybrid search, saved vectors, OCR, live citations, the citation check, accounts, the usage page, Docker, spreadsheet support in the skill and the end-to-end tests, directed by the author.
 
 ## Contributing
 
