@@ -1,10 +1,26 @@
 const fs = require('fs');
 const path = require('path');
-const pdfParse = require('pdf-parse');
+const { PDFParse } = require('pdf-parse');
 const { RecursiveCharacterTextSplitter } = require('@langchain/textsplitters');
 const db = require('../../config/database');
 
 class DocumentService {
+  /**
+   * Returns the text of each PDF page in order (pdf-parse v2 API)
+   */
+  static async extractPdfPages(buffer) {
+    const parser = new PDFParse({ data: buffer });
+    try {
+      const result = await parser.getText();
+      return (result.pages || [])
+        .slice()
+        .sort((a, b) => a.num - b.num)
+        .map((p) => p.text || '');
+    } finally {
+      await parser.destroy();
+    }
+  }
+
   /**
    * Parses uploaded file into text chunks with page & offset metadata
    */
@@ -17,35 +33,23 @@ class DocumentService {
     fileSize,
   }) {
     const filename = path.basename(filePath);
-    let extractedText = '';
-    const pageMetadata = [];
 
-    // 1. Text extraction based on file type
+    // 1. Text extraction based on file type; PDFs keep one entry per real page
+    let pageTexts = [];
     if (mimeType === 'application/pdf' || originalFilename.toLowerCase().endsWith('.pdf')) {
-      const dataBuffer = fs.readFileSync(filePath);
-      const pdfData = await pdfParse(dataBuffer);
-      extractedText = pdfData.text || '';
-      // Approximate pages
-      const totalPages = pdfData.numpages || 1;
-      const charsPerPage = Math.max(1, Math.floor(extractedText.length / totalPages));
-      for (let p = 1; p <= totalPages; p++) {
-        pageMetadata.push({
-          page: p,
-          start: (p - 1) * charsPerPage,
-          end: p * charsPerPage,
-        });
-      }
+      pageTexts = await DocumentService.extractPdfPages(fs.readFileSync(filePath));
     } else {
       // Text / Markdown / CSV / JSON
-      extractedText = fs.readFileSync(filePath, 'utf-8');
-      pageMetadata.push({ page: 1, start: 0, end: extractedText.length });
+      pageTexts = [fs.readFileSync(filePath, 'utf-8')];
     }
+    const extractedText = pageTexts.join('\n\n');
 
     if (!extractedText.trim()) {
       throw new Error('Could not extract any readable text from the uploaded document.');
     }
 
-    // 2. Text splitting with LangChain RecursiveCharacterTextSplitter
+    // 2. Text splitting with LangChain RecursiveCharacterTextSplitter, page by page,
+    //    so a chunk never spans two pages and its page number is exact
     const chunkSize = parseInt(process.env.CHUNK_SIZE || '1000', 10);
     const chunkOverlap = parseInt(process.env.CHUNK_OVERLAP || '200', 10);
 
@@ -55,7 +59,12 @@ class DocumentService {
       separators: ['\n\n', '\n', '. ', ' ', ''],
     });
 
-    const rawChunks = await splitter.splitText(extractedText);
+    const rawChunks = [];
+    for (let p = 0; p < pageTexts.length; p++) {
+      if (!pageTexts[p].trim()) continue;
+      const pieces = await splitter.splitText(pageTexts[p]);
+      for (const text of pieces) rawChunks.push({ text, page: p + 1 });
+    }
 
     // 3. Save Document in MySQL
     const docResult = await db.query(
@@ -68,14 +77,8 @@ class DocumentService {
     // 4. Save Chunks with accurate Page references in MySQL
     const chunkRecords = [];
     for (let i = 0; i < rawChunks.length; i++) {
-      const chunkText = rawChunks[i];
-      // Find approximate page number based on chunk text index
-      const approxOffset = extractedText.indexOf(chunkText.slice(0, 40));
-      let pageNumber = 1;
-      if (approxOffset !== -1) {
-        const found = pageMetadata.find((p) => approxOffset >= p.start && approxOffset <= p.end);
-        if (found) pageNumber = found.page;
-      }
+      const chunkText = rawChunks[i].text;
+      const pageNumber = rawChunks[i].page;
 
       const meta = {
         documentId,
