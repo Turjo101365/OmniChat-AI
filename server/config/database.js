@@ -112,6 +112,12 @@ function executeMemoryQuery(sql, params = []) {
       .map((c) => ({ ...c }));
   }
 
+  if (upper.includes('FROM DOCUMENTS WHERE ID = ? LIMIT 1') && !upper.startsWith('SELECT FILE_PATH')) {
+    const id = parseInt(params[0], 10);
+    const doc = memoryStore.documents.find((d) => d.id === id);
+    return doc ? [{ ...doc }] : [];
+  }
+
   if (upper.startsWith('SELECT FILE_PATH FROM DOCUMENTS WHERE ID = ?')) {
     const id = parseInt(params[0], 10);
     const doc = memoryStore.documents.find((d) => d.id === id);

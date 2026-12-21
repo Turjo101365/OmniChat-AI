@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import apiService from '../services/api';
 
 const ChatContext = createContext(null);
@@ -24,6 +24,7 @@ export function ChatProvider({ children }) {
   const [modelsLoading, setModelsLoading] = useState(false);
   const [conversationsLoading, setConversationsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const streamAbort = useRef(null);
 
   // 1. Fetch supported providers on mount
   const fetchProviders = useCallback(async () => {
@@ -208,6 +209,72 @@ export function ChatProvider({ children }) {
     };
     setMessages((prev) => [...prev, tempUserMsg]);
 
+    // Document answers stream: sources arrive first, so citations in the text
+    // become clickable while the answer is still being written
+    if (executionMode === 'langchain' && selectedTask === 'rag') {
+      const streamId = `stream-${Date.now()}`;
+      const controller = new AbortController();
+      streamAbort.current = controller;
+      let convId = currentConversationId;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: streamId,
+          role: 'assistant',
+          content: '',
+          sources: [],
+          streaming: true,
+          provider: `langchain (${selectedProvider})`,
+          model: selectedModel,
+        },
+      ]);
+      const patch = (fn) => setMessages((prev) => prev.map((m) => (m.id === streamId ? fn(m) : m)));
+      try {
+        await apiService.streamRag(
+          {
+            provider: selectedProvider,
+            model: selectedModel,
+            conversationId: currentConversationId,
+            message: content.trim(),
+            documentId: activeDocument?.id || null,
+          },
+          (event) => {
+            if (event.type === 'sources') {
+              convId = event.conversationId || convId;
+              if (event.userMessage) {
+                setMessages((prev) => prev.map((m) => (m.id === tempUserMsg.id ? event.userMessage : m)));
+              }
+              patch((m) => ({ ...m, sources: event.sources || [] }));
+            } else if (event.type === 'token') {
+              patch((m) => ({ ...m, content: m.content + event.token }));
+            } else if (event.type === 'done') {
+              const { assistantMessage, sources, verification } = event.data || {};
+              patch(() => ({ ...assistantMessage, sources: sources || [], verification }));
+            } else if (event.type === 'error') {
+              throw new Error(event.error);
+            }
+          },
+          controller.signal
+        );
+        if (!currentConversationId && convId) {
+          setCurrentConversationId(convId);
+        }
+        fetchConversations();
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          patch((m) => ({ ...m, streaming: false, stopped: true }));
+        } else {
+          setError(err.message || 'Failed to get a document answer.');
+          setMessages((prev) => prev.filter((m) => m.id !== streamId || m.content));
+          patch((m) => ({ ...m, streaming: false }));
+        }
+      } finally {
+        streamAbort.current = null;
+        setLoading(false);
+      }
+      return;
+    }
+
     try {
       let response;
 
@@ -333,6 +400,7 @@ export function ChatProvider({ children }) {
         deleteConversation,
         renameConversation,
         clearError: () => setError(null),
+        stopStreaming: () => streamAbort.current?.abort(),
         refreshConversations: fetchConversations,
         refreshDocuments: fetchDocuments,
       }}

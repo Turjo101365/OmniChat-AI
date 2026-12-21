@@ -18,6 +18,7 @@ class LangChainService {
     task = 'chat', // 'chat' | 'rag' | 'summarization'
     documentId = null,
     customSystemPrompt,
+    retrievalMode,
   }) {
     if (!message || typeof message !== 'string' || message.trim() === '') {
       throw new Error('Message is required.');
@@ -62,18 +63,22 @@ class LangChainService {
 
     let assistantContent = '';
     let sources = [];
+    let verification = null;
 
     // 3. Route according to requested Task
     if (task === 'rag') {
       const ragResult = await RagService.query({
+        userId,
         provider,
         model,
         documentId,
         conversationId: convId,
         question: message.trim(),
+        mode: retrievalMode,
       });
       assistantContent = ragResult.answer;
       sources = ragResult.sources;
+      verification = ragResult.verification;
     } else if (task === 'summarization') {
       assistantContent = await ChainService.invokeSummarizationChain({
         provider,
@@ -97,6 +102,7 @@ class LangChainService {
       task,
       hasSources: sources.length > 0,
       sources,
+      verification,
       engine: 'langchain',
     };
 
@@ -120,6 +126,7 @@ class LangChainService {
       userMessage: userMsg,
       assistantMessage: assistantMsg,
       sources,
+      verification,
       task,
       provider,
       model,
@@ -187,6 +194,89 @@ class LangChainService {
       conversationId: convId,
       userMessage: userMsg,
       assistantMessage: assistantMsg,
+    };
+  }
+
+  /**
+   * Streams a document answer: sources first, then the answer as it is
+   * written, then the citation check. Saves both messages like processChat.
+   */
+  static async streamRag({
+    userId = 1,
+    conversationId,
+    provider = 'openrouter',
+    model,
+    message,
+    documentId = null,
+    retrievalMode,
+    onSources,
+    onToken,
+    signal,
+  }) {
+    if (!message || typeof message !== 'string' || message.trim() === '') {
+      throw new Error('Message is required.');
+    }
+    let activeConv = conversationId ? await Conversation.findById(conversationId) : null;
+    if (!activeConv) {
+      const title = message.trim().slice(0, 45) + (message.length > 45 ? '...' : '');
+      activeConv = await Conversation.create({
+        userId,
+        title,
+        provider: `langchain (${provider})`,
+        model: model || 'default',
+      });
+    }
+    const convId = activeConv.id;
+
+    const userMsg = await MemoryService.saveMessage({
+      conversationId: convId,
+      role: 'user',
+      content: message.trim(),
+      provider: 'langchain',
+      model: model || 'default',
+    });
+
+    const result = await RagService.stream({
+      userId,
+      provider,
+      model,
+      documentId,
+      conversationId: convId,
+      question: message.trim(),
+      mode: retrievalMode,
+      onSources: (sources) => onSources && onSources(sources, { conversationId: convId, userMessage: userMsg }),
+      onToken,
+      signal,
+    });
+
+    const assistantMsg = await MemoryService.saveMessage({
+      conversationId: convId,
+      role: 'assistant',
+      content: result.answer,
+      provider: 'langchain',
+      model: model || 'langchain-model',
+      tokenUsage: {
+        task: 'rag',
+        streaming: true,
+        hasSources: result.sources.length > 0,
+        sources: result.sources,
+        verification: result.verification,
+        engine: 'langchain',
+      },
+    });
+
+    await Conversation.update(convId, {
+      provider: `langchain (${provider})`,
+      model: model || 'langchain-model',
+    });
+
+    return {
+      conversationId: convId,
+      userMessage: userMsg,
+      assistantMessage: assistantMsg,
+      sources: result.sources,
+      verification: result.verification,
+      documentId: result.documentId,
     };
   }
 }
