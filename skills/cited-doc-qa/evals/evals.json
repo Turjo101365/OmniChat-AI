@@ -1,0 +1,21 @@
+{
+  "description": "Retrieval checks on the fictional sample documents. Each case passes when a chunk in the top k contains the expected text. Run: python3 scripts/eval.py",
+  "k": 3,
+  "cases": [
+    {"question": "What interest is charged on overdue invoices?", "expect": "1.5% per month", "source": "vendor-agreement.pdf, page 2"},
+    {"question": "When are invoices due?", "expect": "within 30 days of receipt", "source": "vendor-agreement.pdf, page 2"},
+    {"question": "How much notice is needed to terminate?", "expect": "60 days written notice", "source": "vendor-agreement.pdf, page 3"},
+    {"question": "How long does the agreement run?", "expect": "12 months", "source": "vendor-agreement.pdf, page 1"},
+    {"question": "How many days of annual leave do staff get?", "expect": "18 days of annual leave", "source": "handbook.md"},
+    {"question": "Can unused leave be carried over?", "expect": "up to 5 days", "source": "handbook.md"},
+    {"question": "How many days a week can people work remotely?", "expect": "two days per week", "source": "handbook.md"},
+    {"question": "What is the hotel limit per night?", "expect": "USD 120 per night", "source": "travel-policy.docx"},
+    {"question": "Which class can staff fly?", "expect": "economy class", "source": "travel-policy.docx"},
+    {"question": "Deadline for submitting receipts after a trip", "expect": "within 14 days", "source": "travel-policy.docx"},
+    {"question": "When is the public launch?", "expect": "14 April", "source": "launch-plan.pptx, slide 2"},
+    {"question": "What is the marketing budget?", "expect": "USD 12,000", "source": "launch-plan.pptx, slide 3"},
+    {"question": "আমন ধানে একরে কত কেজি ইউরিয়া দিতে হবে?", "expect": "৩০ কেজি ইউরিয়া", "source": "krishi-nirdeshika-bn.md"},
+    {"question": "বোরো মৌসুমে জমিতে কত ইঞ্চি পানি রাখতে হবে?", "expect": "২ থেকে ৩ ইঞ্চি", "source": "krishi-nirdeshika-bn.md"},
+    {"question": "আমন ধানের চারা রোপণের সময় কখন?", "expect": "জুলাইয়ের মাঝামাঝি", "source": "krishi-nirdeshika-bn.md"}
+  ]
+}

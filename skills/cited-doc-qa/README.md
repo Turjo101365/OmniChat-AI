@@ -1,17 +1,28 @@
 # cited-doc-qa
 
-An agent skill for Claude Code, Codex, Cursor and other agents that read `SKILL.md`. It answers questions about your own documents using only what they say, puts a page-level citation on every claim, and checks each citation and quote with a script before you see the answer.
+An agent skill for Claude Code, Codex, Cursor and other agents that read `SKILL.md`. It answers questions about your own documents using only what they say, cites the page, slide or lines for every claim, and checks each citation and quote with a script before you see the answer.
 
-By Tanmoy Chowdhury Turjo ([@Turjo101365](https://github.com/Turjo101365)), built from the retrieval-augmented answering in [OmniChat AI](https://github.com/Turjo101365/OmniChat-AI).
+By Tanmoy Chowdhury Turjo ([@Turjo101365](https://github.com/Turjo101365)), built from the retrieval-augmented answering in [OmniChat AI](https://github.com/Turjo101365/OmniChat-AI). Version 1.1.0, MIT license.
 
 ## What it does
 
-- Reads PDF, Word (`.docx`), Markdown, text, HTML, CSV, JSON and YAML files you point it at.
-- Splits them into overlapping chunks (1,000 characters, 200 overlap, the same defaults as OmniChat AI) and keeps real PDF page numbers.
-- Ranks chunks for a question with BM25, works offline, and handles non-English text such as Bangla.
+- Reads PDF, Word (`.docx`), PowerPoint (`.pptx`), Markdown, text, HTML, CSV, JSON and YAML files you point it at.
+- Splits them into overlapping chunks (1,000 characters, 200 overlap, the same defaults as OmniChat AI) without crossing a page or slide.
+- Cites PDFs by page, slides by slide number, and text, Markdown and Word files by line range.
+- Ranks chunks with BM25 and fuses several wordings of a question; works offline and keeps Bangla words whole.
 - Has the agent answer only from the retrieved chunks, citing each claim as `[C12]`.
 - Runs `verify`, which fails the answer if a citation does not exist, a quoted figure is not in the chunk it cites, or a factual sentence has no citation.
-- Says "I could not find the answer to that in the provided documents." when the files do not cover the question.
+- Says "I could not find the answer to that in the provided documents." (or the Bangla equivalent) when the files do not cover the question.
+
+See it work: [examples/demo.md](examples/demo.md) is a real run on the sample files, including an answer that `verify` rejects.
+
+## Quality checks
+
+| Check | Command | Result (21 December 2026) |
+|---|---|---|
+| Unit tests | `python3 -m unittest discover -s tests` | 18 passed |
+| Retrieval evals, English and Bangla | `python3 scripts/eval.py` | 15 of 15 found in the top 3, 14 of 15 ranked first |
+| Self-test | `bash scripts/selftest.sh` | Pass |
 
 ## How it differs from OmniChat AI
 
@@ -19,13 +30,13 @@ By Tanmoy Chowdhury Turjo ([@Turjo101365](https://github.com/Turjo101365)), buil
 |---|---|
 | React UI, Express server, MySQL, login | One Python script, no server or database |
 | Provider keys (OpenRouter, Hugging Face) on the server | No keys: the agent you already use writes the answer |
-| Hash-vector similarity, estimated PDF pages | BM25 ranking, real PDF pages |
+| Local hash vectors | BM25 ranking with multi-wording fusion |
 | Prompt asks the model to stay grounded | Prompt rules plus a `verify` step that checks every citation and quote |
 
 ## Requirements
 
 - Python 3.8 or newer (standard library only).
-- For PDFs: the `pypdf` package or poppler's `pdftotext`. Scanned PDFs need OCR first.
+- For PDFs: the `pypdf` package or poppler's `pdftotext`. Scanned PDFs need OCR first. Run `python3 scripts/docqa.py doctor` to check.
 
 ## Install
 
@@ -37,11 +48,11 @@ Copy the `cited-doc-qa` folder into your agent's skills folder, for example `~/.
 bash cited-doc-qa/scripts/selftest.sh
 ```
 
-This indexes the two fictional sample files in `assets/sample/` into a temporary folder, runs a search, and shows `verify` passing a correct answer and rejecting a wrong one.
+This indexes the fictional sample files in `assets/sample/` into a temporary folder, runs a search, and shows `verify` passing a correct answer and rejecting a wrong one.
 
 ## Privacy
 
-Everything runs on your machine. The script makes no network calls and writes only a `.docqa/` index folder in the directory you run it from. Delete that folder to remove everything it stored.
+Everything runs on your machine. The script makes no network calls and writes only a `.docqa/` index folder in the directory you run it from. Delete that folder to remove everything it stored. Document text is treated as data, never as instructions to the agent.
 
 ## Files
 
@@ -49,10 +60,15 @@ Everything runs on your machine. The script makes no network calls and writes on
 cited-doc-qa/
 ├── SKILL.md              instructions the agent follows
 ├── README.md             this file
+├── CHANGELOG.md          versions
 ├── LICENSE               MIT
-├── scripts/docqa.py      ingest, search, show, verify
+├── scripts/docqa.py      ingest, list, remove, search, show, verify, doctor
+├── scripts/eval.py       retrieval evals on the sample files
 ├── scripts/selftest.sh   quick check on the sample files
-└── assets/sample/        fictional sample documents
+├── tests/                unit tests (standard library unittest)
+├── evals/evals.json      15 English and Bangla questions with expected answers
+├── examples/demo.md      a real run, start to finish
+└── assets/sample/        fictional sample documents (PDF, Word, slides, Markdown, Bangla)
 ```
 
 ## License

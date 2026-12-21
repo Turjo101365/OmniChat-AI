@@ -1,6 +1,6 @@
 ---
 name: cited-doc-qa
-description: Answers questions about the user's own documents (PDF, Word, Markdown, text, HTML, CSV) using only what those files say, with a page-level citation on every claim and a script that checks each citation and quote before the answer is shown. Use when the user asks what a contract, report, manual, policy, paper or set of notes says, wants facts pulled from files they name, or says "according to the document", "cite the page", "only from these files" or "don't make anything up".
+description: Answers questions about the user's own documents (PDF, Word, PowerPoint, Markdown, text, HTML, CSV) using only what those files say, citing the page, slide or line for every claim, and runs a script that checks each citation and quote before the answer is shown. Use when the user asks what a contract, report, manual, policy, slide deck, paper or set of notes says, wants facts pulled from files they name, or says "according to the document", "cite the page", "only from these files", "don't make anything up" or asks the same in Bangla.
 when_to_use: Use for questions that must be answered from specific local files the user points to. Do not use for general knowledge questions, web research, or summarising code in a repository; do not use when the user wants your own opinion rather than what the documents say.
 argument-hint: "<question> [files or folder to search]"
 ---
@@ -9,13 +9,13 @@ argument-hint: "<question> [files or folder to search]"
 
 Answer from the user's documents and nothing else. Every factual sentence carries a citation like `[C12]` that points at a real chunk of a real file, and `scripts/docqa.py verify` checks the answer before the user sees it. If the documents do not contain the answer, say so plainly instead of guessing.
 
-The helper script runs locally with Python 3.8+ and needs no API keys or network. PDFs need the `pypdf` package or poppler's `pdftotext`; the script says so if neither is present.
+The helper script runs locally with Python 3.8+ and needs no API keys or network. PDFs need the `pypdf` package or poppler's `pdftotext`; `doctor` tells you which is present. Citations name the PDF page, the PowerPoint slide, or the line range in text, Markdown and Word files.
 
 `SKILL_DIR` below means the folder this file is in. Run the script as `python3 "$SKILL_DIR/scripts/docqa.py" ...` from the user's working folder; the index is written to `.docqa/index.json` there.
 
 ## Steps
 
-1. **Find the documents.** Use the files or folder the user named. If they named none, ask which files to use. Do not index their whole home folder or a repository's source code.
+1. **Find the documents.** Use the files or folder the user named. If they named none, ask which files to use. Do not index their whole home folder or a repository's source code. On first use, run `python3 "$SKILL_DIR/scripts/docqa.py" doctor` to confirm PDF support.
 
 2. **Index them.**
    ```bash
@@ -23,16 +23,16 @@ The helper script runs locally with Python 3.8+ and needs no API keys or network
    ```
    Unchanged files are skipped on later runs, so running this again is cheap. If a file reports "no readable text", it is probably a scanned PDF: tell the user it needs OCR first and carry on with the other files.
 
-3. **Search.** Run the user's question, then one or two rewordings with synonyms or the document's own terms (for example "termination" and "cancel the agreement").
+3. **Search.** Pass the user's question together with one or two rewordings that use synonyms or the document's own terms; the results of all wordings are fused into one ranking.
    ```bash
-   python3 "$SKILL_DIR/scripts/docqa.py" search "How many days notice is needed to cancel?" -k 6
+   python3 "$SKILL_DIR/scripts/docqa.py" search "How many days notice is needed to cancel?" "termination notice period" -k 6
    ```
-   Add `--file name` to search one file. Use `show C12 C13` to read a full chunk or its neighbours when an answer runs across a chunk boundary.
+   Add `--file name` to search one file. Use `show C12 --around 1` to read a chunk with its neighbours when an answer runs across a chunk boundary. Questions in Bangla work as they are; search the Bangla words the document would use.
 
 4. **Decide whether the answer is there.** Read the returned chunks. If none of them actually answers the question (a `NO_MATCH`, or chunks that only share a word with it), the reply is exactly:
    > I could not find the answer to that in the provided documents.
 
-   You may add one line on what the documents do cover, with its citation. Do not fill the gap from your own knowledge.
+   If the user wrote in Bangla, use: "প্রদত্ত নথিতে এই প্রশ্নের উত্তর খুঁজে পাইনি।" You may add one line on what the documents do cover, with its citation. Do not fill the gap from your own knowledge.
 
 5. **Draft the answer** in a scratch file (for example `.docqa/answer.md`), following these rules:
    - Every sentence that states a fact ends with one or more citations: `The notice period is 30 days [C12].` or `[C12, C40]`.
@@ -41,14 +41,15 @@ The helper script runs locally with Python 3.8+ and needs no API keys or network
    - When two documents disagree, give both, each with its citation, and say they disagree. Do not pick one silently.
    - When something is implied rather than stated, say "the document implies" and cite the chunk you inferred it from.
    - Keep your own framing sentences short and free of facts (for example "Here is what the lease says:").
+   - Answer in the language the user wrote in, even when the document is in another language; quotes stay in the document's own words.
 
 6. **Verify.**
    ```bash
    python3 "$SKILL_DIR/scripts/docqa.py" verify .docqa/answer.md
    ```
-   It fails on an unknown chunk id, a quote that is not in the chunk it cites, or a factual-looking sentence with no citation. Fix every problem (find the right chunk, correct the quote, or delete the claim) and run `verify` again until it prints `PASSED`.
+   It fails on an unknown chunk id, a quote that is not in the chunk it cites, or a factual-looking sentence with no citation (`--json` gives the same result as data). Fix every problem (find the right chunk, correct the quote, or delete the claim) and run `verify` again until it prints `PASSED`.
 
-7. **Reply** with the verified answer and the `Sources:` list that `verify` printed (chunk id, file and page). Mention any file that could not be read.
+7. **Reply** with the verified answer and the `Sources:` list that `verify` printed (chunk id, file and page, slide or lines). Mention any file that could not be read.
 
 ## Rules
 
@@ -64,8 +65,7 @@ User: "What does the vendor agreement say about late payments? Only use the cont
 
 ```bash
 python3 "$SKILL_DIR/scripts/docqa.py" ingest contracts/vendor-agreement.pdf
-python3 "$SKILL_DIR/scripts/docqa.py" search "late payment interest penalty" -k 6
-python3 "$SKILL_DIR/scripts/docqa.py" search "overdue invoice fee"
+python3 "$SKILL_DIR/scripts/docqa.py" search "late payment interest penalty" "overdue invoice fee" -k 6
 # draft .docqa/answer.md, then:
 python3 "$SKILL_DIR/scripts/docqa.py" verify .docqa/answer.md
 ```
@@ -82,12 +82,13 @@ Reply:
 
 | Command | What it does |
 |---|---|
-| `ingest PATH...` | Index files or folders (`.pdf .docx .md .txt .html .csv .json .yaml .rst .log`). `--chunk-size` (default 1000) and `--overlap` (default 200) set the chunking; `--force` re-indexes. |
+| `ingest PATH...` | Index files or folders (`.pdf .docx .pptx .md .txt .html .csv .json .yaml .rst .log`). `--chunk-size` (default 1000) and `--overlap` (default 200) set the chunking; `--force` re-indexes. Unchanged files are skipped. |
 | `list` | Show indexed files with page and chunk counts. |
 | `remove PATH...` | Drop files from the index. |
-| `search "question"` | BM25 keyword ranking over all chunks. `-k N` results, `--file TEXT` filter, `--json` for machine output. |
-| `show C1 C2` | Print full chunks. |
-| `verify FILE` | Check citations and quotes in an answer (`-` reads stdin). Exit code 1 on any problem. |
+| `search "q" ["q2" ...]` | BM25 keyword ranking; several wordings are fused with reciprocal rank fusion. `-k N` results, `--file TEXT` filter, `--json` for machine output. |
+| `show C1 [C2 ...]` | Print full chunks; `--around N` adds N neighbouring chunks on each side. |
+| `verify FILE` | Check citations and quotes in an answer (`-` reads stdin, `--json` for data). Exit code 1 on any problem. |
+| `doctor` | Check Python, PDF support and the index. |
 
 `--index PATH` (or `DOCQA_INDEX`) keeps separate indexes for separate document sets.
 
