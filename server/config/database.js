@@ -60,6 +60,70 @@ function executeMemoryQuery(sql, params = []) {
     return [{ 1: 1 }];
   }
 
+  // Documents and chunks, so uploads and RAG keep working without MySQL
+  if (upper.startsWith('INSERT INTO DOCUMENTS')) {
+    const id = autoIncrement.documents++;
+    const [userId, conversationId, filename, originalFilename, mimeType, filePath, fileSize] = params;
+    memoryStore.documents.push({
+      id,
+      user_id: userId || 1,
+      conversation_id: conversationId || null,
+      filename,
+      original_filename: originalFilename,
+      mime_type: mimeType,
+      file_path: filePath,
+      file_size: fileSize,
+      status: 'processed',
+      created_at: new Date(Date.now() + id).toISOString(),
+    });
+    return { insertId: id, affectedRows: 1 };
+  }
+
+  if (upper.startsWith('INSERT INTO DOCUMENT_CHUNKS')) {
+    const id = autoIncrement.document_chunks++;
+    const [documentId, chunkIndex, content, metadata] = params;
+    memoryStore.document_chunks.push({
+      id,
+      document_id: documentId,
+      chunk_index: chunkIndex,
+      content,
+      metadata,
+    });
+    return { insertId: id, affectedRows: 1 };
+  }
+
+  if (upper.includes('FROM DOCUMENT_CHUNKS WHERE DOCUMENT_ID = ?')) {
+    const documentId = parseInt(params[0], 10);
+    return memoryStore.document_chunks
+      .filter((c) => c.document_id === documentId)
+      .sort((a, b) => a.chunk_index - b.chunk_index)
+      .map((c) => ({ ...c }));
+  }
+
+  if (upper.startsWith('SELECT FILE_PATH FROM DOCUMENTS WHERE ID = ?')) {
+    const id = parseInt(params[0], 10);
+    const doc = memoryStore.documents.find((d) => d.id === id);
+    return doc ? [{ file_path: doc.file_path }] : [];
+  }
+
+  if (upper.includes('FROM DOCUMENTS WHERE USER_ID = ?')) {
+    const userId = parseInt(params[0], 10);
+    const conversationId = params.length > 1 ? parseInt(params[1], 10) : null;
+    return memoryStore.documents
+      .filter((d) => d.user_id === userId)
+      .filter((d) => conversationId === null || d.conversation_id === null || d.conversation_id === conversationId)
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+      .map((d) => ({ ...d }));
+  }
+
+  if (upper.startsWith('DELETE FROM DOCUMENTS WHERE ID = ?')) {
+    const id = parseInt(params[0], 10);
+    const before = memoryStore.documents.length;
+    memoryStore.documents = memoryStore.documents.filter((d) => d.id !== id);
+    memoryStore.document_chunks = memoryStore.document_chunks.filter((c) => c.document_id !== id);
+    return { affectedRows: before - memoryStore.documents.length };
+  }
+
   if (upper.startsWith('INSERT INTO CONVERSATIONS')) {
     const id = autoIncrement.conversations++;
     const [userId, title, provider, model, externalConversationId] = params;

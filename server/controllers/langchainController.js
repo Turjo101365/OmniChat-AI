@@ -1,6 +1,7 @@
 const LangChainService = require('../services/langchain/langchainService');
 const DocumentService = require('../services/langchain/documentService');
 const RagService = require('../services/langchain/ragService');
+const retrieverService = require('../services/langchain/retrieverService');
 
 class LangChainController {
   /**
@@ -154,6 +155,7 @@ class LangChainController {
     try {
       const id = parseInt(req.params.id, 10);
       await DocumentService.deleteDocument(id);
+      retrieverService.clearCache(id);
 
       res.status(200).json({
         success: true,
