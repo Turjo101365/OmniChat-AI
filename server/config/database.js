@@ -33,6 +33,7 @@ const memoryStore = {
       name: 'Demo User',
       email: 'demo@example.com',
       password_hash: '$2a$10$e7ZfHovb5UeG4gHw8fH72eWjA0M1b5K2L9x1n/2kP5bWjA0M1b5K2',
+      is_guest: 0,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     },
@@ -45,6 +46,7 @@ const memoryStore = {
 };
 
 let autoIncrement = {
+  users: 2,
   conversations: 1,
   messages: 1,
   usage_logs: 1,
@@ -277,6 +279,26 @@ function executeMemoryQuery(sql, params = []) {
     return Object.values(groups);
   }
 
+  if (upper.startsWith('INSERT INTO USERS')) {
+    const [name, email, passwordHash, isGuest = 0] = params;
+    if (memoryStore.users.some((u) => u.email === email)) {
+      const err = new Error(`Duplicate entry '${email}' for key 'users.email'`);
+      err.code = 'ER_DUP_ENTRY';
+      throw err;
+    }
+    const id = autoIncrement.users++;
+    const now = new Date().toISOString();
+    memoryStore.users.push({ id, name, email, password_hash: passwordHash, is_guest: isGuest ? 1 : 0, created_at: now, updated_at: now });
+    return { insertId: id, affectedRows: 1 };
+  }
+
+  if (upper.startsWith('UPDATE USERS SET NAME = ?, EMAIL = ?, PASSWORD_HASH = ?, IS_GUEST = ? WHERE ID = ?')) {
+    const [name, email, passwordHash, isGuest, id] = params;
+    const user = memoryStore.users.find((u) => u.id === parseInt(id, 10));
+    if (user) Object.assign(user, { name, email, password_hash: passwordHash, is_guest: isGuest ? 1 : 0, updated_at: new Date().toISOString() });
+    return { affectedRows: user ? 1 : 0 };
+  }
+
   if (upper.includes('FROM USERS WHERE ID = ?')) {
     const id = parseInt(params[0], 10);
     const user = memoryStore.users.find((u) => u.id === id);
@@ -290,12 +312,31 @@ function executeMemoryQuery(sql, params = []) {
   }
 
   if (upper.includes('LIKE ?')) {
+    const userId = parseInt(params[0], 10);
     const term = (params[1] || '').replace(/%/g, '').toLowerCase();
-    return memoryStore.conversations.filter((c) => c.title.toLowerCase().includes(term));
+    return memoryStore.conversations.filter(
+      (c) =>
+        c.user_id === userId &&
+        (c.title.toLowerCase().includes(term) ||
+          memoryStore.messages.some((m) => m.conversation_id === c.id && String(m.content).toLowerCase().includes(term)))
+    );
   }
 
   return [];
 }
+
+const CONNECTION_ERRORS = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EHOSTUNREACH',
+  'EAI_AGAIN',
+  'PROTOCOL_CONNECTION_LOST',
+  'ER_ACCESS_DENIED_ERROR',
+  'ER_BAD_DB_ERROR',
+  'ER_CON_COUNT_ERROR',
+]);
 
 async function query(sql, params = []) {
   if (useMemoryFallback) {
@@ -306,7 +347,10 @@ async function query(sql, params = []) {
     const [rows] = await p.execute(sql, params);
     return rows;
   } catch (err) {
-    console.warn(`[Database] MySQL query failed (${err.message}). Using memory fallback.`);
+    // Fall back only when MySQL cannot be reached. A query error (a duplicate
+    // key, a bad column) is a real error: writing it to memory would lose data.
+    if (!CONNECTION_ERRORS.has(err.code) && !err.fatal) throw err;
+    console.warn(`[Database] MySQL unreachable (${err.code || err.message}). Using memory fallback.`);
     return executeMemoryQuery(sql, params);
   }
 }
@@ -364,6 +408,7 @@ async function initializeDatabase() {
         name VARCHAR(255) NOT NULL,
         email VARCHAR(255) NOT NULL UNIQUE,
         password_hash VARCHAR(255) NOT NULL,
+        is_guest TINYINT(1) NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_email (email)
@@ -474,6 +519,9 @@ async function initializeDatabase() {
     `);
 
     // Columns added after the first release: add them to tables made by older versions
+    await addMissingColumns(connection, 'users', {
+      is_guest: 'TINYINT(1) NOT NULL DEFAULT 0',
+    });
     await addMissingColumns(connection, 'document_chunks', {
       embedding: 'MEDIUMTEXT NULL',
       embedding_model: 'VARCHAR(100) NULL',

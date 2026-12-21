@@ -5,6 +5,7 @@ const PromptService = require('./promptService');
 const MemoryService = require('./memoryService');
 const DocumentService = require('./documentService');
 const { verifyAnswer } = require('./verifyService');
+const { ownedDocument } = require('../../utils/access');
 
 const NO_CONTEXT = 'No relevant context could be found in the uploaded documents to answer your question.';
 
@@ -20,10 +21,14 @@ class RagService {
 
     // If no documentId was specified, pick the most recent document for the conversation or user
     let targetDocId = documentId;
-    if (!targetDocId) {
+    if (targetDocId) {
+      await ownedDocument(targetDocId, userId);
+    } else {
       const docs = await DocumentService.listDocuments(userId, conversationId);
       if (docs.length === 0) {
-        throw new Error('No uploaded documents found. Please upload a PDF or text document first.');
+        const err = new Error('No uploaded documents found. Please upload a PDF or text document first.');
+        err.status = 400;
+        throw err;
       }
       targetDocId = docs[0].id;
     }
