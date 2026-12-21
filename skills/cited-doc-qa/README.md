@@ -1,14 +1,14 @@
 # cited-doc-qa
 
-An agent skill for Claude Code, Codex, Cursor and other agents that read `SKILL.md`. It answers questions about your own documents using only what they say, cites the page, slide or lines for every claim, and checks each citation and quote with a script before you see the answer.
+An agent skill for Claude Code, Codex, Cursor and other agents that read `SKILL.md`. It answers questions about your own documents using only what they say, cites the page, slide, sheet and cells, or lines for every claim, and checks each citation and quote with a script before you see the answer.
 
 By Tanmoy Chowdhury Turjo ([@Turjo101365](https://github.com/Turjo101365)), built from the retrieval-augmented answering in [OmniChat AI](https://github.com/Turjo101365/OmniChat-AI). Version 1.1.0, MIT license.
 
 ## What it does
 
-- Reads PDF, Word (`.docx`), PowerPoint (`.pptx`), Markdown, text, HTML, CSV, JSON and YAML files you point it at.
+- Reads PDF, Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), Markdown, text, HTML, CSV, JSON and YAML files you point it at.
 - Splits them into overlapping chunks (1,000 characters, 200 overlap, the same defaults as OmniChat AI) without crossing a page or slide.
-- Cites PDFs by page, slides by slide number, and text, Markdown and Word files by line range.
+- Cites PDFs by page, slides by slide number, spreadsheets by sheet and cell range (`farm-inputs.xlsx, sheet Prices, A1:D6`), and text, Markdown and Word files by line range.
 - Ranks chunks with BM25 and fuses several wordings of a question; works offline and keeps Bangla words whole.
 - Has the agent answer only from the retrieved chunks, citing each claim as `[C12]`.
 - Runs `verify`, which fails the answer if a citation does not exist, a quoted figure is not in the chunk it cites, or a factual sentence has no citation.
@@ -20,8 +20,8 @@ See it work: [examples/demo.md](examples/demo.md) is a real run on the sample fi
 
 | Check | Command | Result (21 December 2026) |
 |---|---|---|
-| Unit tests | `python3 -m unittest discover -s tests` | 18 passed |
-| Retrieval evals, English and Bangla | `python3 scripts/eval.py` | 15 of 15 found in the top 3, 14 of 15 ranked first |
+| Unit tests | `python3 -m unittest discover -s tests` | 22 passed |
+| Retrieval evals, English, Bangla and spreadsheets | `python3 scripts/eval.py` | 17 of 17 found in the top 3, 16 of 17 ranked first |
 | Self-test | `bash scripts/selftest.sh` | Pass |
 
 ## How it differs from OmniChat AI
@@ -66,9 +66,9 @@ cited-doc-qa/
 ├── scripts/eval.py       retrieval evals on the sample files
 ├── scripts/selftest.sh   quick check on the sample files
 ├── tests/                unit tests (standard library unittest)
-├── evals/evals.json      15 English and Bangla questions with expected answers
+├── evals/evals.json      17 English, Bangla and spreadsheet questions with expected answers
 ├── examples/demo.md      a real run, start to finish
-└── assets/sample/        fictional sample documents (PDF, Word, slides, Markdown, Bangla)
+└── assets/sample/        fictional sample documents (PDF, Word, slides, a spreadsheet, Markdown, Bangla)
 ```
 
 ## License

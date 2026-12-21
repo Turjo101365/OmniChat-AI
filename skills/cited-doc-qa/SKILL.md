@@ -1,6 +1,6 @@
 ---
 name: cited-doc-qa
-description: Answers questions about the user's own documents (PDF, Word, PowerPoint, Markdown, text, HTML, CSV) using only what those files say, citing the page, slide or line for every claim, and runs a script that checks each citation and quote before the answer is shown. Use when the user asks what a contract, report, manual, policy, slide deck, paper or set of notes says, wants facts pulled from files they name, or says "according to the document", "cite the page", "only from these files", "don't make anything up" or asks the same in Bangla.
+description: Answers questions about the user's own documents (PDF, Word, PowerPoint, Excel, Markdown, text, HTML, CSV) using only what those files say, citing the page, slide, sheet and cells, or line for every claim, and runs a script that checks each citation and quote before the answer is shown. Use when the user asks what a contract, report, manual, policy, slide deck, spreadsheet, paper or set of notes says, wants facts pulled from files they name, or says "according to the document", "cite the page", "only from these files", "don't make anything up" or asks the same in Bangla.
 when_to_use: Use for questions that must be answered from specific local files the user points to. Do not use for general knowledge questions, web research, or summarising code in a repository; do not use when the user wants your own opinion rather than what the documents say.
 argument-hint: "<question> [files or folder to search]"
 ---
@@ -9,7 +9,7 @@ argument-hint: "<question> [files or folder to search]"
 
 Answer from the user's documents and nothing else. Every factual sentence carries a citation like `[C12]` that points at a real chunk of a real file, and `scripts/docqa.py verify` checks the answer before the user sees it. If the documents do not contain the answer, say so plainly instead of guessing.
 
-The helper script runs locally with Python 3.8+ and needs no API keys or network. PDFs need the `pypdf` package or poppler's `pdftotext`; `doctor` tells you which is present. Citations name the PDF page, the PowerPoint slide, or the line range in text, Markdown and Word files.
+The helper script runs locally with Python 3.8+ and needs no API keys or network. PDFs need the `pypdf` package or poppler's `pdftotext`; `doctor` tells you which is present. Citations name the PDF page, the PowerPoint slide, the Excel sheet and cell range (for example `budget.xlsx, sheet Q1, A1:D12`), or the line range in text, Markdown and Word files. Spreadsheet rows are indexed as `Row 7: Item = Urea | Price (BDT) = 1350`, so quote a cell as it appears there.
 
 `SKILL_DIR` below means the folder this file is in. Run the script as `python3 "$SKILL_DIR/scripts/docqa.py" ...` from the user's working folder; the index is written to `.docqa/index.json` there.
 
@@ -49,7 +49,7 @@ The helper script runs locally with Python 3.8+ and needs no API keys or network
    ```
    It fails on an unknown chunk id, a quote that is not in the chunk it cites, or a factual-looking sentence with no citation (`--json` gives the same result as data). Fix every problem (find the right chunk, correct the quote, or delete the claim) and run `verify` again until it prints `PASSED`.
 
-7. **Reply** with the verified answer and the `Sources:` list that `verify` printed (chunk id, file and page, slide or lines). Mention any file that could not be read.
+7. **Reply** with the verified answer and the `Sources:` list that `verify` printed (chunk id, file and page, slide, sheet and cells, or lines). Mention any file that could not be read.
 
 ## Rules
 
@@ -82,7 +82,7 @@ Reply:
 
 | Command | What it does |
 |---|---|
-| `ingest PATH...` | Index files or folders (`.pdf .docx .pptx .md .txt .html .csv .json .yaml .rst .log`). `--chunk-size` (default 1000) and `--overlap` (default 200) set the chunking; `--force` re-indexes. Unchanged files are skipped. |
+| `ingest PATH...` | Index files or folders (`.pdf .docx .pptx .xlsx .md .txt .html .csv .json .yaml .rst .log`). `--chunk-size` (default 1000) and `--overlap` (default 200) set the chunking; `--force` re-indexes. Unchanged files are skipped. |
 | `list` | Show indexed files with page and chunk counts. |
 | `remove PATH...` | Drop files from the index. |
 | `search "q" ["q2" ...]` | BM25 keyword ranking; several wordings are fused with reciprocal rank fusion. `-k N` results, `--file TEXT` filter, `--json` for machine output. |
