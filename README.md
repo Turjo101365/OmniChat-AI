@@ -7,7 +7,7 @@
 
 <h1 align="center">OmniChat AI</h1>
 
-<p align="center">One chat interface, any model, your documents: a multi-provider AI chatbot with LangChain.js retrieval-augmented generation</p>
+<p align="center"><b>One chat interface. Any model. Your documents.</b><br>A multi-provider AI chatbot whose answers about your files come only from your files</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/React-18-20232A?logo=react&logoColor=61DAFB" alt="React 18">
@@ -17,7 +17,9 @@
   <img src="https://img.shields.io/badge/OpenRouter-gateway-6566F1" alt="OpenRouter">
   <img src="https://img.shields.io/badge/Hugging%20Face-inference-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face inference">
   <img src="https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white" alt="MySQL">
+  <img src="https://img.shields.io/badge/agent%20skill-cited--doc--qa-D97757" alt="Agent skill cited-doc-qa">
   <img src="https://img.shields.io/badge/app-live%20on%20Render-46E3B7?logo=render&logoColor=black" alt="Live on Render">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 </p>
 
 <p align="center">Provider keys stay on the server; answers about your documents cite only what is in them.</p>
@@ -25,6 +27,7 @@
 | | |
 |---|---|
 | **Live app** | <https://omnichat-ai-zqzu.onrender.com> (free hosting: the first visit can take a minute) |
+| **Agent skill** | [`skills/cited-doc-qa`](skills/cited-doc-qa): the same document answering for Claude Code, Codex and Cursor, with no server or keys |
 | **Repository** | <https://github.com/Turjo101365/OmniChat-AI> |
 
 <p align="center">
@@ -38,31 +41,48 @@
 - [Architecture](#architecture)
 - [Request lifecycle](#request-lifecycle)
 - [RAG pipeline](#rag-pipeline)
+- [LangGraph agent](#langgraph-agent)
+- [Agent skill: cited-doc-qa](#agent-skill-cited-doc-qa)
 - [Providers](#providers)
+- [Results](#results)
 - [Quick start](#quick-start)
 - [Deploy](#deploy)
 - [Configuration](#configuration)
 - [Reliability](#reliability)
 - [Limitations](#limitations)
 - [Security and privacy](#security-and-privacy)
+- [AI disclosure](#ai-disclosure)
 - [Credits](#credits)
 - [Team](#team)
 
 ## Overview
 
-Chat apps are often tied to one vendor, expose API keys in the browser, and make up answers about private documents. OmniChat puts every chat behind a backend gateway that can switch between OpenRouter, Hugging Face and Botpress, grounds answers in uploaded documents with LangChain.js, and keeps multi-user history in MySQL.
+Chat apps are often tied to one vendor, expose API keys in the browser, and make up answers about private documents. OmniChat puts every chat behind a backend gateway that switches between OpenRouter, Hugging Face and Botpress, answers questions about uploaded files only from those files with LangChain.js, and keeps multi-user history in MySQL.
 
-Two rules hold everywhere: **LangChain orchestrates, it does not replace the model** (the providers still do inference), and **RAG answers come only from the retrieved context**.
+Two rules hold everywhere: **LangChain orchestrates, the provider answers** (LangChain never replaces the model), and **document answers come only from the retrieved text**, with the file and page shown beside them.
+
+### What runs where
+
+| Part | Where it runs |
+|---|---|
+| Chat answers | **Provider model** (OpenRouter, Hugging Face or Botpress), called only from the server with the server's keys |
+| Document parsing, chunking and search | **Server**, with LangChain.js; the default embeddings are a built-in local vectorizer, so search needs no paid API |
+| Document answers | **Provider model**, given only the top 4 matching chunks and told to answer from them alone |
+| Conversations, documents, chunks and usage | **Your MySQL database** |
+| Tracing | **LangSmith**, only when its key is set |
+| `cited-doc-qa` agent skill | **Your own machine**: one Python script, and the coding agent you already use writes the answer |
 
 ### Key features
 
 - **Multi-provider chat:** OpenRouter (GPT-4o, Claude, Gemini, DeepSeek and free models), Hugging Face serverless inference and Botpress, behind one interface.
 - **Model picker:** list each provider's models and switch per conversation.
-- **Document Q&A:** upload PDF, TXT or Markdown; answers are grounded in the top matching chunks.
-- **LangGraph flow:** classifier → retriever → generator → refiner, with inspectable state per thread.
+- **Document Q&A:** upload PDF, TXT, Markdown, CSV or JSON; answers come from the top matching chunks, with the file and page as sources.
+- **Grounded prompt:** if the answer is not in the documents, the model is told to say "I could not find the answer to that in the uploaded documents."
+- **LangGraph flow:** classifier, retriever, generator and refiner, with inspectable state per thread.
 - **History:** conversations and messages saved in MySQL, with search and rename.
 - **Streaming:** LangChain chat with a streaming endpoint.
 - **Tracing:** optional LangSmith runs and status.
+- **Agent skill:** `cited-doc-qa` brings the document answering to Claude Code, Codex and Cursor, with a check that every citation and quote matches the file.
 
 ### Endpoints
 
@@ -115,6 +135,7 @@ flowchart LR
 | `server/middleware/` | Error handling, uploads |
 | `src/pages/`, `src/components/` | Landing page and chat workspace |
 | `docker-compose.yml` | MySQL 8 and phpMyAdmin for local development |
+| `skills/cited-doc-qa/` | Agent skill: the same document answering as a local script for Claude Code, Codex and Cursor |
 
 ## Request lifecycle
 
@@ -140,14 +161,66 @@ sequenceDiagram
 
 ## RAG pipeline
 
+`server/services/langchain/` turns an upload into answerable chunks, then answers from them.
+
 | # | Step | What it does |
 |---|---|---|
-| 1 | Parse | `pdf-parse` extracts text and metadata (PDF, TXT, MD) |
-| 2 | Chunk | `RecursiveCharacterTextSplitter`, 1,000 characters with 200 overlap; chunks saved in `document_chunks` |
-| 3 | Index | Chunks embedded into an in-memory vector store |
-| 4 | Retrieve | Top 4 chunks by similarity |
-| 5 | Prompt | System prompt: answer only from the provided context |
-| 6 | Generate | The selected provider model writes the answer |
+| 1 | Parse | `pdf-parse` reads PDFs; text, Markdown, CSV and JSON are read as text |
+| 2 | Chunk | `RecursiveCharacterTextSplitter`, 1,000 characters with 200 overlap; chunks and their page saved in `document_chunks` |
+| 3 | Embed | Built-in 384-dimension local vectorizer by default, or OpenRouter embeddings with `EMBEDDING_PROVIDER=openrouter` |
+| 4 | Retrieve | In-memory vector store, top 4 chunks by cosine similarity |
+| 5 | Prompt | System prompt: use only the provided context, never invent facts, say so when the answer is missing |
+| 6 | Generate | The selected provider model writes the answer at temperature 0.2 |
+| 7 | Cite | Each distinct file and page becomes a source with a 160-character snippet |
+
+```mermaid
+pie showData
+    title Chunk layout (characters)
+    "New text per chunk" : 800
+    "Overlap with the previous chunk" : 200
+```
+
+## LangGraph agent
+
+`server/services/langgraph/graphService.js` routes each message through four nodes and keeps its state per thread with a LangGraph checkpointer.
+
+```mermaid
+flowchart LR
+    S(["Start"]) --> C["classifier: chat, rag, summary or reasoning"]
+    C -- "rag" --> R["retriever: top 4 chunks"]
+    C -- "other tasks" --> G["generator: provider model"]
+    R --> G
+    G --> F["refiner: adds the sources list"]
+    F --> E(["End"])
+```
+
+| Node | What it does |
+|---|---|
+| Classifier | Picks the task from the request: an attached document or words like "according to the pdf" mean `rag`; "summarize" means `summary`; "step by step" or "analyze" means `reasoning`; anything else is `chat` |
+| Retriever | For `rag`, finds the top 4 chunks of the chosen or latest document |
+| Generator | Calls the selected provider with the task's prompt and the conversation history |
+| Refiner | Appends a numbered sources list (file, page, snippet) when chunks were used |
+
+`GET /api/langgraph/topology` returns this graph and `GET /api/langgraph/state/{threadId}` returns a thread's saved state.
+
+## Agent skill: cited-doc-qa
+
+[`skills/cited-doc-qa`](skills/cited-doc-qa) packages OmniChat's document answering as a `SKILL.md` skill that Claude Code, Codex, Cursor and other agents can run without the web app.
+
+| | OmniChat AI web app | `cited-doc-qa` skill |
+|---|---|---|
+| Runs as | React UI, Express server, MySQL, login | One Python script (standard library only) |
+| Who writes the answer | A provider model, with keys on the server | The coding agent you already use; no keys |
+| Search | Local vectorizer, estimated PDF pages | BM25 ranking, real PDF pages, works for Bangla |
+| Grounding | Prompt rule | Prompt rule plus `verify`, which rejects unknown citations, quotes not in the cited chunk and uncited claims |
+| Files | PDF, TXT, Markdown, CSV, JSON | PDF, Word, Markdown, text, HTML, CSV, JSON, YAML |
+
+```bash
+cp -r skills/cited-doc-qa ~/.claude/skills/       # Claude Code; other agents use their own skills folder
+bash skills/cited-doc-qa/scripts/selftest.sh      # indexes the fictional samples and checks verify
+```
+
+Then ask your agent something like "What does contracts/lease.pdf say about the deposit? Cite the page." Details: [skills/cited-doc-qa/README.md](skills/cited-doc-qa/README.md).
 
 ## Providers
 
@@ -156,6 +229,19 @@ sequenceDiagram
 | OpenRouter | API gateway (`@langchain/openai`, axios) | GPT-4o, Claude 3.5 Haiku, Gemini 2.0 Flash, DeepSeek Chat, free models |
 | Hugging Face | Serverless inference (`@huggingface/inference`) | Llama 3.2 3B / 3.1 8B, Mistral 7B, Qwen 2.5 72B |
 | Botpress | Bot webhook API | Pre-configured assistant |
+
+## Results
+
+Checked on 21 December 2026 on a clean clone of `main`.
+
+| Check | Command | Result |
+|---|---|---|
+| Frontend build | `npm ci && npx vite build` | Pass: 466 kB JavaScript (145 kB gzipped), 35 kB CSS |
+| Server syntax | `node --check` on every file in `server/` | 40 files, no errors |
+| Agent skill | `bash skills/cited-doc-qa/scripts/selftest.sh` | Pass: accepts a correct cited answer, rejects a wrong quote and an uncited claim |
+| Skill file types | `docqa.py ingest` on sample files | PDF (with `pypdf` and with `pdftotext`), Word, Markdown and Bangla text indexed; a blank PDF is reported as needing OCR |
+
+The web app has no automated test suite yet, so its chat and document answers were not checked here.
 
 ## Quick start
 
@@ -170,10 +256,18 @@ Or run both with `npm run dev:all`. Check the API with `curl http://localhost:50
 
 ## Deploy
 
-| Part | Service | Notes |
-|---|---|---|
-| App | Render web service `omnichat-ai` (free) | `render.yaml`: builds the SPA, `npm start` serves it with the API; health check `/api/health` |
-| Database | MySQL via `DATABASE_URL` | Provider and LangSmith keys are set in the Render dashboard |
+`render.yaml` describes the whole app as one Render web service.
+
+| Setting | Value |
+|---|---|
+| Service | Render web service `omnichat-ai`, free plan |
+| Build command | `npm run build` (Vite builds the SPA into `dist/`) |
+| Start command | `npm start` (`node server/server.js` serves the API and the SPA) |
+| Health check | `GET /api/health` |
+| Database | MySQL through `DATABASE_URL`, or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` |
+| Secrets | `OPENROUTER_API_KEY`, `HF_TOKEN`, Botpress and LangSmith keys, set in the Render dashboard (`sync: false`) |
+
+Free plan note: the service sleeps after a while without traffic and takes up to a minute to wake.
 
 ## Configuration
 
@@ -186,8 +280,10 @@ Settings come from `.env`; see `.env.example`.
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | none, a free model | OpenRouter |
 | `HF_TOKEN`, `HF_MODEL` | none, Qwen 2.5 72B | Hugging Face |
 | `BOTPRESS_BOT_ID`, `BOTPRESS_API_KEY`, `BOTPRESS_WORKSPACE_ID` | none | Botpress |
-| `ANTHROPIC_API_KEY` | none | Optional Anthropic model |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | none | Optional Anthropic model |
 | `LANGSMITH_*` | — | Optional tracing |
+| `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` | `local`, `text-embedding-3-small` | `local` uses the built-in 384-dimension vectorizer; `openrouter` uses OpenRouter embeddings |
+| `CHUNK_SIZE`, `CHUNK_OVERLAP` | `1000`, `200` | Document chunking |
 | `CLIENT_URL` | `http://localhost:5173` | Allowed origin |
 
 ## Reliability
@@ -196,6 +292,8 @@ Settings come from `.env`; see `.env.example`.
 |---|---|
 | Rate limits | 300 requests per 15 minutes on the API, 60 chat requests per minute |
 | Providers | A provider outage is caught; the conversation is kept and the user gets a clear error |
+| Embeddings | If OpenRouter embeddings cannot start, search falls back to the local vectorizer |
+| Grounding | No matching chunk means the app says so instead of asking the model to guess |
 | Errors | `errorHandler.js` removes secrets and credentials from error messages |
 | Database | Prepared statements through `mysql2` everywhere |
 
@@ -203,7 +301,8 @@ Settings come from `.env`; see `.env.example`.
 
 - Answer quality depends on the upstream model and the API keys you configure.
 - The vector store is in memory, so embeddings are rebuilt after a restart (chunks stay in MySQL).
-- There is no automated test suite yet.
+- PDF page numbers in the web app are estimated from text length; the agent skill reads real pages.
+- The web app has no automated test suite yet; the agent skill has a self-test.
 - The screenshots come from a local run with no provider keys, so no replies are shown.
 
 ## Security and privacy
@@ -211,10 +310,15 @@ Settings come from `.env`; see `.env.example`.
 - Provider keys live only in backend environment variables; nothing secret reaches the browser or the database.
 - Uploaded documents and chats are stored in your own MySQL database.
 - Questions and retrieved chunks are sent to the chosen provider, and to LangSmith only if tracing is on.
+- The `cited-doc-qa` skill makes no network calls; it reads only the files you name and writes only a `.docqa/` folder. It tells the agent to treat document text as data, never as instructions.
+
+## AI disclosure
+
+- **Claude Code (Anthropic):** built the `cited-doc-qa` agent skill and rewrote this README in December 2026, directed by the author.
 
 ## Credits
 
-- Open-source packages: React, Vite, Tailwind CSS, react-markdown; Express, LangChain.js, LangGraph, LangSmith, `@huggingface/inference`, `@botpress/client`, mysql2, pdf-parse, multer.
+- Open-source packages: React, Vite, Tailwind CSS, react-markdown; Express, LangChain.js, LangGraph, LangSmith, `@huggingface/inference`, `@botpress/client`, mysql2, pdf-parse, multer. The skill uses only the Python standard library, plus `pypdf` or poppler's `pdftotext` for PDFs.
 - Original full write-up: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).
 - License: [MIT](LICENSE).
 
@@ -222,7 +326,7 @@ Settings come from `.env`; see `.env.example`.
 
 | Name | Role | GitHub |
 |---|---|---|
-| Tanmoy Chowdhury Turjo | Full-stack architecture, AI integrations, RAG | [@Turjo101365](https://github.com/Turjo101365) |
+| Tanmoy Chowdhury Turjo | Full-stack architecture, AI integrations, RAG, agent skill | [@Turjo101365](https://github.com/Turjo101365) |
 
 ---
 
