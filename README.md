@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Hugging%20Face-inference-FFD21E?logo=huggingface&logoColor=black" alt="Hugging Face inference">
   <img src="https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white" alt="MySQL">
   <img src="https://img.shields.io/badge/agent%20skill-cited--doc--qa-D97757" alt="Agent skill cited-doc-qa">
-  <img src="https://img.shields.io/badge/app-live%20on%20Render-46E3B7?logo=render&logoColor=black" alt="Live on Render">
+  <a href="https://omnichat-ai-s56a.onrender.com"><img src="https://img.shields.io/badge/app-live%20on%20Render-46E3B7?logo=render&logoColor=black" alt="Live on Render"></a>
   <img src="https://github.com/Turjo101365/OmniChat-AI/actions/workflows/ci.yml/badge.svg" alt="CI">
   <img src="https://img.shields.io/github/v/release/Turjo101365/OmniChat-AI" alt="Latest release">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
@@ -28,12 +28,12 @@
 
 | | |
 |---|---|
-| **Live app** | <https://omnichat-ai-zqzu.onrender.com> (free hosting: the first visit can take a minute) |
+| **Live app** | <https://omnichat-ai-s56a.onrender.com> (free hosting in Singapore: the first visit can take a minute) |
 | **Agent skill** | [`skills/cited-doc-qa`](skills/cited-doc-qa): the same document answering for Claude Code, Codex and Cursor, with no server or keys |
 | **Repository** | <https://github.com/Turjo101365/OmniChat-AI> |
 
 <p align="center">
-  <img src="docs/screens/overview.webp" width="1200" alt="OmniChat AI landing page: &quot;One unified platform. Any AI model you choose.&quot;">
+  <img src="docs/screens/overview.webp" width="1200" alt="OmniChat AI landing page: &quot;One chat window. Any model. Your documents.&quot;">
 </p>
 
 ## Contents
@@ -104,11 +104,12 @@ Two rules hold everywhere: **LangChain orchestrates, the provider answers** (Lan
 
 ## Screenshots
 
-Every page, one picture each, captured before the December 2026 redesign from a local run with no provider keys, so no replies are shown. New screenshots of the redesigned interface are still to come.
+Taken from the [live app](https://omnichat-ai-s56a.onrender.com) on 21 December 2026, after the redesign. The live app has no provider keys yet, so no model replies are shown.
 
 <table>
-<tr><td width="50%" valign="top"><img src="docs/screens/pages/home.webp" alt="Landing"><br><sub><b>Landing</b></sub></td><td width="50%" valign="top"><img src="docs/screens/pages/features.webp" alt="Features"><br><sub><b>Features</b></sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/screens/pages/more.webp" alt="Providers &amp; RAG"><br><sub><b>Providers &amp; RAG</b></sub></td><td width="50%" valign="top"><img src="docs/screens/pages/chat.webp" alt="Chat workspace"><br><sub><b>Chat workspace</b></sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/screens/pages/home.webp" alt="Landing page in light mode"><br><sub><b>Landing</b></sub></td><td width="50%" valign="top"><img src="docs/screens/pages/home-dark.webp" alt="Landing page in dark mode"><br><sub><b>Landing, dark mode</b></sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/screens/pages/chat.webp" alt="Chat workspace with quick starts"><br><sub><b>Chat workspace</b></sub></td><td width="50%" valign="top"><img src="docs/screens/pages/documents.webp" alt="Document dialog for RAG mode, dark"><br><sub><b>Documents for RAG, dark mode</b></sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/screens/pages/rag.webp" alt="How a cited answer is made"><br><sub><b>How a cited answer is made</b></sub></td><td width="50%" valign="top" align="center"><img src="docs/screens/pages/mobile.webp" width="260" alt="RAG mode on a phone-sized screen"><br><sub><b>Phone</b></sub></td></tr>
 </table>
 
 ## Architecture
@@ -267,11 +268,11 @@ Or run both with `npm run dev:all`. Check the API with `curl http://localhost:50
 
 | Setting | Value |
 |---|---|
-| Service | Render web service `omnichat-ai`, free plan |
-| Build command | `npm run build` (Vite builds the SPA into `dist/`) |
+| Service | Render web service `omnichat-ai`, free plan, Singapore |
+| Build command | `npm run render-build` (installs both apps, Vite builds the SPA into `dist/`) |
 | Start command | `npm start` (`node server/server.js` serves the API and the SPA) |
 | Health check | `GET /api/health` |
-| Database | MySQL through `DATABASE_URL`, or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` |
+| Database | MySQL through `DATABASE_URL`, or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. Without one the server keeps history in memory, which is cleared when the service restarts |
 | Secrets | `OPENROUTER_API_KEY`, `HF_TOKEN`, Botpress and LangSmith keys, set in the Render dashboard (`sync: false`) |
 
 Free plan note: the service sleeps after a while without traffic and takes up to a minute to wake.
