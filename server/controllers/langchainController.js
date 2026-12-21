@@ -104,7 +104,7 @@ class LangChainController {
       if (!req.file) {
         return res.status(400).json({
           success: false,
-          error: 'No document file uploaded. Please upload a PDF, TXT, or MD document.',
+          error: 'No document file uploaded. Please upload a PDF, image, TXT, MD, JSON or CSV file.',
         });
       }
 
@@ -177,6 +177,7 @@ class LangChainController {
         documentId,
         conversationId,
         question,
+        mode,
       } = req.body;
 
       if (!question) {
@@ -192,6 +193,7 @@ class LangChainController {
         documentId: documentId ? parseInt(documentId, 10) : null,
         conversationId: conversationId ? parseInt(conversationId, 10) : null,
         question,
+        mode,
       });
 
       res.status(200).json({

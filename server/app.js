@@ -14,6 +14,8 @@ const langchainRoutes = require('./routes/langchainRoutes');
 const langsmithRoutes = require('./routes/langsmithRoutes');
 const langgraphRoutes = require('./routes/langgraphRoutes');
 const errorHandler = require('./middleware/errorHandler');
+const { normalizeMode } = require('./services/langchain/hybridSearch');
+const ocrService = require('./services/langchain/ocrService');
 
 const app = express();
 
@@ -93,6 +95,10 @@ app.get('/api/health', async (req, res) => {
       langchain: true,
       langgraph: true,
       langsmith: Boolean(config.langsmith.apiKey),
+    },
+    documents: {
+      retrieval: normalizeMode(),
+      ocr: ocrService.isEnabled() ? ocrService.settings().langs.join('+') : 'off',
     },
   });
 });
