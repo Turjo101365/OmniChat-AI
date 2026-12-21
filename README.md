@@ -216,7 +216,7 @@ Settings come from `.env`; see `.env.example`.
 
 - Open-source packages: React, Vite, Tailwind CSS, react-markdown; Express, LangChain.js, LangGraph, LangSmith, `@huggingface/inference`, `@botpress/client`, mysql2, pdf-parse, multer.
 - Original full write-up: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).
-- License: none yet; all rights reserved by the author until one is added.
+- License: [MIT](LICENSE).
 
 ## Team
 

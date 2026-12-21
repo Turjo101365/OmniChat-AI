@@ -49,7 +49,12 @@ Everything runs on your machine. The script makes no network calls and writes on
 cited-doc-qa/
 ├── SKILL.md              instructions the agent follows
 ├── README.md             this file
+├── LICENSE               MIT
 ├── scripts/docqa.py      ingest, search, show, verify
 ├── scripts/selftest.sh   quick check on the sample files
 └── assets/sample/        fictional sample documents
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 Tanmoy Chowdhury Turjo.
