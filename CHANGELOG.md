@@ -5,6 +5,10 @@ All notable changes to OmniChat AI. The `cited-doc-qa` skill has its own [change
 ## Unreleased
 
 ### Added
+- Answers across documents: `scope: "all"` or `documentIds: [..]` on `/api/langchain/rag/query`, `/rag/stream` and `/chat` (task `rag`) ranks the chunks of every chosen document as one pool; other users' ids answer 404. `RAG_MAX_DOCUMENTS` caps the pool (default 20).
+- Conversation export: `GET /api/conversations/{id}/export?format=md|json` with each answer's numbered sources and citation check.
+- OpenAPI 3.1 description at `/api/openapi.json` and a Swagger page at `/api/docs`; a test checks it lists exactly the routes Express serves.
+- `cited-doc-qa` 1.3.0: an MCP server (`scripts/mcp_server.py`, standard library only) so Claude Desktop, Cursor and VS Code can use the skill's tools.
 - Hybrid document search: BM25 keyword scores fused with vector similarity (Reciprocal Rank Fusion). `RETRIEVAL_MODE` and a per-request `mode` pick `hybrid`, `vector` or `keyword`. Each source now says how it was found.
 - Chunk embeddings are saved in MySQL (`document_chunks.embedding`, `embedding_model`), so a restart reuses them; older chunks are embedded once and written back. Existing databases get the new columns on start.
 - Live citations: `POST /api/langchain/rag/stream` sends the numbered sources first, then the answer piece by piece. In the app, each [n] in an answer is a button that opens the cited PDF page beside the passage the model saw; a Stop button ends the answer early.

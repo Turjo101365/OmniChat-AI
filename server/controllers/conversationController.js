@@ -1,5 +1,6 @@
 const conversationService = require('../services/conversationService');
 const { ownedConversation } = require('../utils/access');
+const { toJson, toMarkdown, safeFilename } = require('../utils/exportConversation');
 
 class ConversationController {
   static async list(req, res, next) {
@@ -87,6 +88,31 @@ class ConversationController {
         success: true,
         data: messages,
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Download a conversation with its sources: ?format=md (default) or json
+   */
+  static async exportConversation(req, res, next) {
+    try {
+      const id = parseInt(req.params.id, 10);
+      await ownedConversation(id, req.user.id);
+      const conversation = await conversationService.getConversation(id);
+      const messages = await conversationService.getMessages(id);
+      const format = String(req.query.format || 'md').toLowerCase();
+      if (format === 'json') {
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFilename(conversation.title, 'json')}"`);
+        return res.status(200).json(toJson(conversation, messages));
+      }
+      if (format !== 'md' && format !== 'markdown') {
+        return res.status(400).json({ success: false, error: 'format must be md or json.' });
+      }
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFilename(conversation.title, 'md')}"`);
+      return res.status(200).send(toMarkdown(conversation, messages));
     } catch (error) {
       next(error);
     }
