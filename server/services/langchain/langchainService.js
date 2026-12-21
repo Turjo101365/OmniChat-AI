@@ -26,6 +26,8 @@ class LangChainService {
     message,
     task = 'chat', // 'chat' | 'rag' | 'summarization'
     documentId = null,
+    documentIds,
+    scope,
     customSystemPrompt,
     retrievalMode,
   }) {
@@ -82,6 +84,8 @@ class LangChainService {
         provider,
         model,
         documentId,
+        documentIds,
+        scope,
         conversationId: convId,
         question: message.trim(),
         mode: retrievalMode,
@@ -243,6 +247,8 @@ class LangChainService {
     model,
     message,
     documentId = null,
+    documentIds,
+    scope,
     retrievalMode,
     onSources,
     onToken,
@@ -279,6 +285,8 @@ class LangChainService {
       provider,
       model,
       documentId,
+      documentIds,
+      scope,
       conversationId: convId,
       question: message.trim(),
       mode: retrievalMode,
@@ -324,6 +332,7 @@ class LangChainService {
       sources: result.sources,
       verification: result.verification,
       documentId: result.documentId,
+      documentIds: result.documentIds,
     };
   }
 }
