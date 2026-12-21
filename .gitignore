@@ -24,3 +24,10 @@ server/uploads/*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Playwright
+playwright-report/
+test-results/
+
+# Python
+__pycache__/
