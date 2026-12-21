@@ -243,7 +243,7 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 |---|---|---|
 | Server tests | `cd server && npm test` | 8 passed: health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused |
 | Server syntax | `node --check` on every file in `server/` | No errors |
-| Frontend build | `npm ci && npm run build` | Pass: 466 kB JavaScript (145 kB gzipped), 35 kB CSS |
+| Frontend build | `npm ci && npm run build` | Pass: 465 kB JavaScript (148 kB gzipped), redesigned interface |
 | Skill unit tests | `cd skills/cited-doc-qa && python3 -m unittest discover -s tests` | 18 passed |
 | Skill retrieval evals | `python3 skills/cited-doc-qa/scripts/eval.py` | 15 of 15 found in the top 3, 14 of 15 ranked first (English and Bangla) |
 | Skill self-test | `bash skills/cited-doc-qa/scripts/selftest.sh` | Pass |
