@@ -15,6 +15,9 @@ class ModelFactory {
   }) {
     const normProvider = (provider || 'openrouter').toLowerCase().trim();
 
+    const fake = require('./fakeModel');
+    if (fake.enabled()) return new fake.E2EFakeChatModel({});
+
     if (normProvider === 'openrouter') {
       const apiKey = config.providers.openrouter.apiKey;
       if (!apiKey) {
