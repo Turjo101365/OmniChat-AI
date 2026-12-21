@@ -17,7 +17,7 @@ async function askDocument(page, question) {
   await expect(dialog.getByText('vendor-agreement.pdf').first()).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
 
-  await page.getByLabel('Message').fill(question);
+  await page.getByLabel('Message', { exact: true }).fill(question);
   await page.getByRole('button', { name: 'Send message' }).click();
 }
 
@@ -43,7 +43,7 @@ test('the usage page counts the answer', async ({ page }) => {
   await expect(page.getByText(/Citations checked/)).toBeVisible();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Usage' }).click();
   await expect(page.getByRole('heading', { name: 'Tokens and cost' })).toBeVisible();
-  await expect(page.getByText('Answers', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Answers', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Show table' }).click();
   await expect(page.getByRole('columnheader', { name: 'Tokens' })).toBeVisible();
 });
@@ -70,5 +70,5 @@ test('a guest can create an account and keep the session', async ({ page }) => {
   await expect(page).toHaveURL(/\/chat$/);
   await page.goto('/account');
   await expect(page.getByRole('heading', { name: 'Signed in' })).toBeVisible();
-  await expect(page.getByText('E2E Tester')).toBeVisible();
+  await expect(page.getByRole('main').getByText('E2E Tester')).toBeVisible();
 });

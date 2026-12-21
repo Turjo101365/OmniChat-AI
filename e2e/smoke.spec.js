@@ -5,7 +5,7 @@ test('the overview page loads and leads to the chat', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Chat' }).click();
   await expect(page).toHaveURL(/\/chat$/);
-  await expect(page.getByLabel('Message')).toBeVisible();
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible();
 });
 
 test('a first visit starts a private guest session', async ({ page }) => {
