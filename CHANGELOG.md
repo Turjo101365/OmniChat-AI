@@ -12,6 +12,8 @@ All notable changes to OmniChat AI. The `cited-doc-qa` skill has its own [change
 - `GET /api/langchain/documents/{id}/file` returns the uploaded file.
 - Accounts: a private guest session starts on the first visit (`POST /api/auth/guest`), and `register` turns it into a named account that keeps its chats and documents; `login` and `me` too. Passwords are hashed with bcrypt, tokens are JWTs, sign-in routes are rate limited.
 - Per-user privacy: conversations, messages, documents, files, document answers and LangGraph state are checked against the signed-in user; anyone else's id answers 404. `AUTH_REQUIRED=false` keeps the old single-user mode.
+- Usage dashboard (`/usage` page, `GET /api/usage`): answers, input and output tokens and cost per day, model and task for the signed-in user. Every chat, document answer and LangGraph run records its tokens (from the provider, or estimated when it reports none) and cost (OpenRouter's published prices, `MODEL_PRICES`, `:free` models at $0). Messages show their tokens and cost.
+- Docker: a `Dockerfile` for the app and API in one image, and `docker compose up -d --build` for the whole app with MySQL; phpMyAdmin moved behind `--profile tools`. CI builds the image and checks it answers.
 - OCR with Tesseract (tesseract.js, offline language data from npm): scanned PDF pages and PNG, JPG, WEBP and BMP uploads become searchable, with the page marked as OCR. `OCR_ENABLED`, `OCR_LANGS` (`eng`, `eng+ben`), `OCR_MIN_CHARS`, `OCR_MAX_PAGES`.
 
 ### Changed

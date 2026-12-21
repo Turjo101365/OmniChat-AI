@@ -40,6 +40,7 @@ class ChainService {
     conversationId,
     message,
     customSystemPrompt,
+    callbacks,
   }) {
     // 1. Get previous messages from MySQL
     const history = await MemoryService.getConversationHistory(conversationId);
@@ -53,10 +54,13 @@ class ChainService {
     });
 
     // 3. Execute chain with input and history
-    const responseText = await chain.invoke({
-      input: message,
-      history,
-    });
+    const responseText = await chain.invoke(
+      {
+        input: message,
+        history,
+      },
+      { callbacks }
+    );
 
     return {
       content: responseText.trim(),
@@ -75,6 +79,7 @@ class ChainService {
     message,
     customSystemPrompt,
     onToken,
+    callbacks,
   }) {
     const history = await MemoryService.getConversationHistory(conversationId);
 
@@ -85,10 +90,13 @@ class ChainService {
       customSystemPrompt,
     });
 
-    const stream = await chain.stream({
-      input: message,
-      history,
-    });
+    const stream = await chain.stream(
+      {
+        input: message,
+        history,
+      },
+      { callbacks }
+    );
 
     let fullText = '';
     for await (const chunk of stream) {
@@ -108,6 +116,7 @@ class ChainService {
     provider = 'openrouter',
     model,
     text,
+    callbacks,
   }) {
     const chatModel = ModelFactory.createModel({
       provider,
@@ -116,7 +125,7 @@ class ChainService {
     const prompt = PromptService.getSummarizationPrompt();
     const chain = prompt.pipe(chatModel).pipe(new StringOutputParser());
 
-    const result = await chain.invoke({ input: text });
+    const result = await chain.invoke({ input: text }, { callbacks });
     return result.trim();
   }
 

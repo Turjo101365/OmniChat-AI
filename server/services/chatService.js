@@ -1,6 +1,6 @@
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
-const UsageLog = require('../models/UsageLog');
+const usageService = require('./usage/usageService');
 const providerManager = require('./providers/providerManager');
 const { ownedConversation } = require('../utils/access');
 
@@ -73,17 +73,18 @@ class ChatService {
     });
 
     // 6. Record usage metrics in MySQL
-    if (aiResponse.tokenUsage) {
-      await UsageLog.create({
-        userId,
-        conversationId: convId,
-        provider,
-        model: aiResponse.model || model,
-        inputTokens: aiResponse.tokenUsage.inputTokens || 0,
-        outputTokens: aiResponse.tokenUsage.outputTokens || 0,
-        totalTokens: aiResponse.tokenUsage.totalTokens || 0,
-      });
-    }
+    const reported = aiResponse.tokenUsage || {};
+    const hasCounts = (reported.inputTokens || 0) + (reported.outputTokens || 0) > 0;
+    await usageService.record({
+      userId,
+      conversationId: convId,
+      provider,
+      model: aiResponse.model || model,
+      task: 'chat',
+      inputTokens: hasCounts ? reported.inputTokens : Math.ceil(messageHistory.reduce((n, m) => n + String(m.content).length, 0) / 4),
+      outputTokens: hasCounts ? reported.outputTokens : Math.ceil(String(aiResponse.content || '').length / 4),
+      estimated: !hasCounts,
+    });
 
     // 7. Update conversation metadata if needed
     const updates = {

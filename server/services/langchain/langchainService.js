@@ -5,6 +5,14 @@ const MemoryService = require('./memoryService');
 const Conversation = require('../../models/Conversation');
 const UsageLog = require('../../models/UsageLog');
 const { ownedConversation, ownedDocument } = require('../../utils/access');
+const UsageTracker = require('../usage/usageTracker');
+const usageService = require('../usage/usageService');
+
+/** Saves what a request used and returns it for the message's metadata. */
+async function recordUsage(tracker, { userId, conversationId, provider, model, task, inputText, outputText }) {
+  const totals = tracker.totals({ inputText, outputText });
+  return usageService.record({ userId, conversationId, provider, model, task, ...totals });
+}
 
 class LangChainService {
   /**
@@ -65,6 +73,7 @@ class LangChainService {
     let assistantContent = '';
     let sources = [];
     let verification = null;
+    const tracker = new UsageTracker();
 
     // 3. Route according to requested Task
     if (task === 'rag') {
@@ -76,6 +85,7 @@ class LangChainService {
         conversationId: convId,
         question: message.trim(),
         mode: retrievalMode,
+        callbacks: [tracker],
       });
       assistantContent = ragResult.answer;
       sources = ragResult.sources;
@@ -85,6 +95,7 @@ class LangChainService {
         provider,
         model,
         text: message.trim(),
+        callbacks: [tracker],
       });
     } else {
       // General conversational chat
@@ -94,12 +105,24 @@ class LangChainService {
         conversationId: convId,
         message: message.trim(),
         customSystemPrompt,
+        callbacks: [tracker],
       });
       assistantContent = chatResult.content;
     }
 
+    const usage = await recordUsage(tracker, {
+      userId,
+      conversationId: convId,
+      provider,
+      model: model || 'default',
+      task,
+      inputText: message,
+      outputText: assistantContent,
+    });
+
     // 4. Persist assistant message in MySQL
     const tokenMetadata = {
+      ...(usage || {}),
       task,
       hasSources: sources.length > 0,
       sources,
@@ -172,6 +195,7 @@ class LangChainService {
     });
 
     // Stream
+    const tracker = new UsageTracker();
     const fullText = await ChainService.streamChatChain({
       provider,
       model,
@@ -179,6 +203,16 @@ class LangChainService {
       message: message.trim(),
       customSystemPrompt,
       onToken,
+      callbacks: [tracker],
+    });
+    const usage = await recordUsage(tracker, {
+      userId,
+      conversationId: convId,
+      provider,
+      model: model || 'default',
+      task: 'chat',
+      inputText: message,
+      outputText: fullText,
     });
 
     // Save assistant message after completion
@@ -188,7 +222,7 @@ class LangChainService {
       content: fullText,
       provider: 'langchain',
       model: model || 'langchain-model',
-      tokenUsage: { engine: 'langchain', streaming: true },
+      tokenUsage: { ...(usage || {}), engine: 'langchain', streaming: true },
     });
 
     return {
@@ -238,7 +272,9 @@ class LangChainService {
       model: model || 'default',
     });
 
+    const tracker = new UsageTracker();
     const result = await RagService.stream({
+      callbacks: [tracker],
       userId,
       provider,
       model,
@@ -258,6 +294,15 @@ class LangChainService {
       provider: 'langchain',
       model: model || 'langchain-model',
       tokenUsage: {
+        ...((await recordUsage(tracker, {
+          userId,
+          conversationId: convId,
+          provider,
+          model: model || 'default',
+          task: 'rag',
+          inputText: message,
+          outputText: result.answer,
+        })) || {}),
         task: 'rag',
         streaming: true,
         hasSources: result.sources.length > 0,

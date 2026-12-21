@@ -212,7 +212,16 @@ export default function MessageBubble({ message, isLastMessage }) {
           {tokens ? (
             <>
               <span aria-hidden="true">·</span>
-              <span>{tokens} tokens</span>
+              <span title={message.token_usage?.estimated ? 'Estimated: the provider reported no token count' : undefined}>
+                {message.token_usage?.estimated ? '~' : ''}
+                {tokens} tokens
+              </span>
+              {typeof message.token_usage?.costUsd === 'number' && message.token_usage.costUsd > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>${message.token_usage.costUsd < 0.01 ? message.token_usage.costUsd.toFixed(4) : message.token_usage.costUsd.toFixed(2)}</span>
+                </>
+              )}
             </>
           ) : null}
         </div>
