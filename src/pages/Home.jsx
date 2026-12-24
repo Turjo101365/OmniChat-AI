@@ -1,13 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Database } from 'lucide-react';
-import Navbar, { REPO_URL } from '../components/Navbar';
-import Logo from '../components/Logo';
+import { ArrowRight } from 'lucide-react';
+import Navbar, {  } from '../components/Navbar';
 import { useChat } from '../hooks/useChat';
 import { Hero } from '../components/home/Hero.jsx';
 import { Providers } from '../components/home/Providers.jsx';
 import { HowItWorks } from '../components/home/HowItWorks.jsx';
 import { Features } from '../components/home/Features.jsx';
+import { Footer } from '../components/home/Footer.jsx';
 
 export default function Home() {
   const { providers } = useChat();
@@ -56,26 +56,7 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-rule">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-sm text-mute sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex items-center gap-4">
-            <Logo />
-            <span className="text-xs">MIT licence · by Tanmoy Chowdhury Turjo</span>
-          </div>
-          <nav aria-label="Footer" className="flex flex-wrap items-center gap-5">
-            <Link to="/chat" className="hover:text-ink">Chat</Link>
-            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="hover:text-ink">GitHub</a>
-            <a href={`${REPO_URL}/blob/main/docs/DOCUMENTATION.md`} target="_blank" rel="noopener noreferrer" className="hover:text-ink">
-              Docs
-            </a>
-            {import.meta.env.DEV && (
-              <a href="http://localhost:8090" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-ink">
-                <Database className="h-3.5 w-3.5" /> phpMyAdmin
-              </a>
-            )}
-          </nav>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }
