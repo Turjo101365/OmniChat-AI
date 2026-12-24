@@ -104,6 +104,7 @@ export const apiService = {
   updateConversation: (id, data) => api.patch(`/conversations/${id}`, data),
   deleteConversation: (id) => api.delete(`/conversations/${id}`),
   getMessages: (conversationId) => api.get(`/conversations/${conversationId}/messages`),
+  deleteMessage: (conversationId, id) => api.delete(`/conversations/${conversationId}/messages/${id}`),
   searchConversations: (q) => api.get('/conversations/search', { params: { q } }),
 
   // Chat Endpoints

@@ -29,4 +29,7 @@ router.get('/:id/export', conversationController.exportConversation);
 // Get messages for conversation
 router.get('/:id/messages', conversationController.getMessages);
 
+// Delete one message, e.g. an answer that was generated again
+router.delete('/:id/messages/:messageId', conversationController.deleteMessage);
+
 module.exports = router;

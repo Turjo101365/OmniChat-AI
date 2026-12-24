@@ -94,6 +94,7 @@ test("one user cannot open, rename, search or delete another user's conversation
   assert.equal((await bob.get(`/api/conversations/${id}`)).status, 404);
   assert.equal((await bob.get(`/api/conversations/${id}/messages`)).status, 404);
   assert.equal((await bob.patch(`/api/conversations/${id}`, { title: 'mine now' })).status, 404);
+  assert.equal((await bob.del(`/api/conversations/${id}/messages/1`)).status, 404);
   assert.equal((await bob.del(`/api/conversations/${id}`)).status, 404);
   const listed = await bob.get('/api/conversations').then((r) => r.json());
   assert.ok(!listed.data.some((c) => c.id === id));

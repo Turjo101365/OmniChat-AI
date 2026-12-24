@@ -38,6 +38,29 @@ test('a document answer streams with a clickable citation that opens the page', 
   await expect(viewer).toBeHidden();
 });
 
+test('asking for a new answer replaces the old one', async ({ page }) => {
+  await askDocument(page, 'When are invoices due?');
+  const answers = page.getByText(/Citations checked: 1 of 1/);
+  await expect(answers).toHaveCount(1);
+
+  const removed = Promise.all(
+    [1, 2].map((n) => {
+      let seen = 0;
+      return page.waitForResponse((r) => r.request().method() === 'DELETE' && r.ok() && ++seen === n);
+    })
+  );
+  await page.getByRole('button', { name: 'Regenerate' }).click();
+  await removed;
+  const question = page.getByRole('main').getByText('When are invoices due?', { exact: true });
+  await expect(answers).toHaveCount(1);
+  await expect(question).toHaveCount(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: /When are invoices due/ }).first().click();
+  await expect(answers).toHaveCount(1);
+  await expect(question).toHaveCount(1);
+});
+
 test('the usage page counts the answer', async ({ page }) => {
   await askDocument(page, 'When are invoices due?');
   await expect(page.getByText(/Citations checked/)).toBeVisible();

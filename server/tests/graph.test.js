@@ -39,6 +39,14 @@ test('every turn of a conversation sends each message once', async (t) => {
     ['first', 'answer 1', 'second', 'answer 2', 'third'],
   ]);
   assert.deepEqual(last.steps.map((s) => s.node), ['classifier', 'generator', 'refiner']);
+
+  // A message can be deleted once, and only that one goes
+  const path = `/api/conversations/${conversationId}/messages`;
+  assert.equal((await client.del(`${path}/${last.assistantMessage.id}`)).status, 200);
+  assert.equal((await client.del(`${path}/${last.assistantMessage.id}`)).status, 404);
+  assert.equal((await client.del(`${path}/none`)).status, 404);
+  const left = (await (await client.get(path)).json()).data.map((m) => m.content);
+  assert.deepEqual(left, ['first', 'answer 1', 'second', 'answer 2', 'third']);
 });
 
 test('a question without a chosen task gets the fitting one', () => {

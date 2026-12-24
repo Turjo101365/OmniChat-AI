@@ -181,6 +181,13 @@ function executeMemoryQuery(sql, params = []) {
     return { affectedRows: 0 };
   }
 
+  if (upper.startsWith('DELETE FROM MESSAGES WHERE ID = ?')) {
+    const [id, conversationId] = params.map((p) => parseInt(p, 10));
+    const before = memoryStore.messages.length;
+    memoryStore.messages = memoryStore.messages.filter((m) => m.id !== id || m.conversation_id !== conversationId);
+    return { affectedRows: before - memoryStore.messages.length };
+  }
+
   if (upper.startsWith('INSERT INTO MESSAGES')) {
     const id = autoIncrement.messages++;
     const [conversationId, role, content, provider, model, usageJson] = params;

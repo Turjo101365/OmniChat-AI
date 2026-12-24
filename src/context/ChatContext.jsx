@@ -207,9 +207,11 @@ export function ChatProvider({ children }) {
     }
   };
 
-  // Send message
-  const sendMessage = async (content) => {
-    if (!content || !content.trim()) return;
+  // Send message. Returns true when it was answered, null when the answer was stopped, false when it failed.
+  // Messages in `replaces` make room for the new question and answer.
+  const sendMessage = async (content, { replaces = [] } = {}) => {
+    if (!content || !content.trim()) return false;
+    let answered = false;
 
     setError(null);
     setLoading(true);
@@ -223,7 +225,7 @@ export function ChatProvider({ children }) {
       model: selectedModel,
       created_at: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, tempUserMsg]);
+    setMessages((prev) => [...prev.filter((m) => !replaces.includes(m)), tempUserMsg]);
 
     // Document answers stream: sources arrive first, so citations in the text
     // become clickable while the answer is still being written
@@ -276,9 +278,11 @@ export function ChatProvider({ children }) {
           setCurrentConversationId(convId);
         }
         fetchConversations();
+        answered = true;
       } catch (err) {
         if (err.name === 'AbortError') {
           patch((m) => ({ ...m, streaming: false, stopped: true }));
+          answered = null;
         } else {
           setError(err.message || 'Failed to get a document answer.');
           setMessages((prev) => prev.filter((m) => m.id !== streamId || m.content));
@@ -288,7 +292,7 @@ export function ChatProvider({ children }) {
         streamAbort.current = null;
         setLoading(false);
       }
-      return;
+      return answered;
     }
 
     try {
@@ -332,6 +336,7 @@ export function ChatProvider({ children }) {
           const filtered = prev.filter((m) => m.id !== tempUserMsg.id);
           return [...filtered, userMessage, finalAssistantMsg];
         });
+        answered = true;
       }
     } catch (err) {
       setError(err.message || 'Failed to send message. Please try again.');
@@ -339,20 +344,25 @@ export function ChatProvider({ children }) {
     } finally {
       setLoading(false);
     }
+    return answered;
   };
 
   // Regenerate last response
   const regenerateLastResponse = async () => {
     if (messages.length === 0 || loading) return;
 
-    const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user');
+    const lastUserMsg = messages.findLast((m) => m.role === 'user');
     if (!lastUserMsg) return;
 
-    if (messages[messages.length - 1].role === 'assistant') {
-      setMessages((prev) => prev.slice(0, -1));
+    // The old question and answer go away only once there is a new answer
+    const old = messages.slice(messages.indexOf(lastUserMsg));
+    const answered = await sendMessage(lastUserMsg.content, { replaces: old });
+    if (answered === false) {
+      setMessages(messages);
+    } else if (answered) {
+      const saved = old.filter((m) => Number.isInteger(m.id));
+      await Promise.allSettled(saved.map((m) => apiService.deleteMessage(currentConversationId, m.id)));
     }
-
-    await sendMessage(lastUserMsg.content);
   };
 
   // Delete conversation
