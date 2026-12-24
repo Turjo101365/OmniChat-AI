@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import apiService from '../services/api';
 import { useAuth } from './AuthContext';
+import { useDocuments } from './useDocuments';
 import { useModels } from './useModels';
 
 const ChatContext = createContext(null);
@@ -16,10 +17,6 @@ export function ChatProvider({ children }) {
   // LangChain Execution Mode & RAG State
   const [executionMode, setExecutionMode] = useState('direct'); // 'direct' | 'langchain'
   const [selectedTask, setSelectedTask] = useState('chat'); // 'chat' | 'rag' | 'summarization'
-  const [documents, setDocuments] = useState([]);
-  const [activeDocument, setActiveDocument] = useState(null);
-  const [uploadingDocument, setUploadingDocument] = useState(false);
-
   const [loading, setLoading] = useState(false);
   const [conversationsLoading, setConversationsLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -40,20 +37,8 @@ export function ChatProvider({ children }) {
     }
   }, []);
 
-  // Fetch uploaded documents
-  const fetchDocuments = useCallback(async () => {
-    try {
-      const res = await apiService.getDocuments(currentConversationId);
-      if (res.success && res.data) {
-        setDocuments(res.data);
-        if (!activeDocument && res.data.length > 0) {
-          setActiveDocument(res.data[0]);
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to fetch documents:', err.message);
-    }
-  }, [currentConversationId, activeDocument]);
+  const { fetchDocuments, clearDocuments, ...files } = useDocuments(currentConversationId, setError);
+  const { activeDocument } = files;
 
   // Load messages for specific conversation
   const loadMessages = useCallback(async (convId) => {
@@ -83,9 +68,8 @@ export function ChatProvider({ children }) {
     setCurrentConversationId(null);
     setMessages([]);
     setConversations([]);
-    setDocuments([]);
-    setActiveDocument(null);
-  }, [user?.id]);
+    clearDocuments();
+  }, [user?.id, clearDocuments]);
 
   // Select a conversation from sidebar
   const selectConversation = useCallback(
@@ -114,53 +98,6 @@ export function ChatProvider({ children }) {
     setMessages([]);
     setError(null);
   }, []);
-
-  // Document upload handler
-  const uploadDocumentFile = async (file) => {
-    if (!file) return;
-    setUploadingDocument(true);
-    setError(null);
-    try {
-      const formData = new FormData();
-      formData.append('document', file);
-      if (currentConversationId) {
-        formData.append('conversationId', currentConversationId);
-      }
-
-      const res = await apiService.uploadDocument(formData);
-      if (res.success) {
-        await fetchDocuments();
-        // The upload response uses camelCase fields; map it to the shape of a listed document
-        const d = res.data || {};
-        setActiveDocument({
-          ...d,
-          id: d.id ?? d.documentId,
-          filename: d.filename,
-          original_filename: d.original_filename ?? d.originalFilename ?? d.filename,
-          file_size: d.file_size ?? file.size,
-        });
-        return res.data;
-      }
-    } catch (err) {
-      setError(`Document upload failed: ${err.message}`);
-      throw err;
-    } finally {
-      setUploadingDocument(false);
-    }
-  };
-
-  // Delete document
-  const deleteDocumentFile = async (id) => {
-    try {
-      await apiService.deleteDocument(id);
-      setDocuments((prev) => prev.filter((d) => d.id !== id));
-      if (activeDocument?.id === id) {
-        setActiveDocument(null);
-      }
-    } catch (err) {
-      setError(`Failed to delete document: ${err.message}`);
-    }
-  };
 
   // Send message. Returns true when it was answered, null when the answer was stopped, false when it failed.
   // Messages in `replaces` make room for the new question and answer.
@@ -359,9 +296,7 @@ export function ChatProvider({ children }) {
         selectedModel,
         executionMode,
         selectedTask,
-        documents,
-        activeDocument,
-        uploadingDocument,
+        ...files,
         loading,
         conversationsLoading,
         error,
@@ -369,9 +304,6 @@ export function ChatProvider({ children }) {
         setSelectedModel,
         setExecutionMode,
         setSelectedTask,
-        setActiveDocument,
-        uploadDocumentFile,
-        deleteDocumentFile,
         selectConversation,
         startNewChat,
         sendMessage,
