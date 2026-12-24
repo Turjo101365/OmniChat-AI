@@ -1,6 +1,4 @@
 const { StateGraph, START, END, MemorySaver } = require('@langchain/langgraph');
-const { HumanMessage, SystemMessage } = require('@langchain/core/messages');
-const ModelFactory = require('../langchain/modelFactory');
 const MemoryService = require('../langchain/memoryService');
 const Conversation = require('../../models/Conversation');
 const Message = require('../../models/Message');
@@ -12,6 +10,7 @@ const langsmithService = require('../langsmith/langsmithService');
 const AgentState = require('./agentState');
 const classifier = require('./nodes/classifier');
 const retriever = require('./nodes/retriever');
+const generator = require('./nodes/generator');
 
 class GraphService {
   constructor() {
@@ -27,52 +26,7 @@ class GraphService {
     return new StateGraph(AgentState)
       .addNode('classifier', classifier)
       .addNode('retriever', retriever)
-
-      // 3. Generator Node: Invokes LLM with task-specific instructions & context
-      .addNode('generator', async (state) => {
-        const provider = state.provider || 'openrouter';
-        const model = state.model || '';
-
-        const chatModel = ModelFactory.createModel({
-          provider,
-          model,
-          streaming: false,
-        });
-
-        // Determine System Prompt based on intent
-        let systemPromptText = state.customSystemPrompt || 'You are an advanced, helpful AI assistant.';
-        if (state.task === 'rag' && state.context) {
-          systemPromptText =
-            'You are an expert AI researcher. Answer the question using ONLY the provided document context below.\n' +
-            'Cite sources clearly. If the answer cannot be found in the context, politely state that.\n\n' +
-            `DOCUMENT CONTEXT:\n${state.context}`;
-        } else if (state.task === 'reasoning') {
-          systemPromptText =
-            'You are an analytical AI reasoning engine. Provide a structured, step-by-step breakdown of your thinking ' +
-            'before presenting your final comprehensive answer.';
-        } else if (state.task === 'summary') {
-          systemPromptText =
-            'You are an executive summarizer. Synthesize the core ideas into concise bullet points followed by actionable takeaways.';
-        }
-
-        const messagesToSend = [
-          new SystemMessage(systemPromptText),
-          ...state.messages,
-          new HumanMessage(state.input),
-        ];
-
-        const responseObj = await chatModel.invoke(messagesToSend);
-        const textContent =
-          typeof responseObj.content === 'string'
-            ? responseObj.content
-            : JSON.stringify(responseObj.content);
-
-        return {
-          response: textContent.trim(),
-          tokenUsage: responseObj.response_metadata?.tokenUsage || null,
-          steps: [{ node: 'generator', provider, model, timestamp: Date.now() }],
-        };
-      })
+      .addNode('generator', generator)
 
       // 4. Refiner Node: Appends citations or formatting enhancements
       .addNode('refiner', async (state) => {

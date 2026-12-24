@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { startApp, guest, api } = require('./helpers');
 const ModelFactory = require('../services/langchain/modelFactory');
 const { inferTask } = require('../services/langgraph/nodes/classifier');
+const { systemPrompt } = require('../services/langgraph/nodes/generator');
 
 test('every turn of a conversation sends each message once', async (t) => {
   const app = await startApp();
@@ -45,4 +46,9 @@ test('a question without a chosen task gets the fitting one', () => {
   assert.equal(inferTask('What does the uploaded file say?'), 'rag');
   assert.equal(inferTask('Hello', 7), 'rag');
   assert.equal(inferTask('Hello'), 'chat');
+});
+
+test('the instructions follow the task', () => {
+  assert.match(systemPrompt({ task: 'rag', context: 'page one' }), /DOCUMENT CONTEXT:\npage one/);
+  assert.equal(systemPrompt({ task: 'chat', customSystemPrompt: 'Be brief.' }), 'Be brief.');
 });
