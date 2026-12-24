@@ -11,6 +11,7 @@ const AgentState = require('./agentState');
 const classifier = require('./nodes/classifier');
 const retriever = require('./nodes/retriever');
 const generator = require('./nodes/generator');
+const refiner = require('./nodes/refiner');
 
 class GraphService {
   constructor() {
@@ -27,24 +28,7 @@ class GraphService {
       .addNode('classifier', classifier)
       .addNode('retriever', retriever)
       .addNode('generator', generator)
-
-      // 4. Refiner Node: Appends citations or formatting enhancements
-      .addNode('refiner', async (state) => {
-        let finalResponse = state.response;
-
-        // If RAG sources were used, append clean markdown citations footer if not already present
-        if (state.sources && state.sources.length > 0 && !finalResponse.includes('📚 **Sources & References**')) {
-          const citations = state.sources
-            .map((s, idx) => `[${idx + 1}] **${s.document}** (Page ${s.page}): "${s.snippet}"`)
-            .join('\n');
-          finalResponse = `${finalResponse}\n\n---\n📚 **Sources & References:**\n${citations}`;
-        }
-
-        return {
-          response: finalResponse,
-          steps: [{ node: 'refiner', timestamp: Date.now() }],
-        };
-      })
+      .addNode('refiner', refiner)
 
       // Edges configuration
       .addEdge(START, 'classifier')

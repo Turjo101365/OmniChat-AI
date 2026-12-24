@@ -6,6 +6,7 @@ const { startApp, guest, api } = require('./helpers');
 const ModelFactory = require('../services/langchain/modelFactory');
 const { inferTask } = require('../services/langgraph/nodes/classifier');
 const { systemPrompt } = require('../services/langgraph/nodes/generator');
+const refiner = require('../services/langgraph/nodes/refiner');
 
 test('every turn of a conversation sends each message once', async (t) => {
   const app = await startApp();
@@ -51,4 +52,11 @@ test('a question without a chosen task gets the fitting one', () => {
 test('the instructions follow the task', () => {
   assert.match(systemPrompt({ task: 'rag', context: 'page one' }), /DOCUMENT CONTEXT:\npage one/);
   assert.equal(systemPrompt({ task: 'chat', customSystemPrompt: 'Be brief.' }), 'Be brief.');
+});
+
+test('sources are listed once under a document answer', async () => {
+  const sources = [{ document: 'a.pdf', page: 2, snippet: 'text' }];
+  const { response } = await refiner({ response: 'Answer.', sources });
+  assert.match(response, /\[1\] \*\*a\.pdf\*\* \(Page 2\)/);
+  assert.equal((await refiner({ response, sources })).response, response);
 });
