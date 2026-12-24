@@ -5,9 +5,10 @@ import Navbar, { REPO_URL } from '../components/Navbar';
 import Logo from '../components/Logo';
 import { useChat } from '../hooks/useChat';
 import { SectionHead } from '../components/home/SectionHead';
-import { STEPS, FEATURES, STACK } from '../components/home/homeContent';
+import { FEATURES, STACK } from '../components/home/homeContent';
 import { Hero } from '../components/home/Hero.jsx';
 import { Providers } from '../components/home/Providers.jsx';
+import { HowItWorks } from '../components/home/HowItWorks.jsx';
 
 export default function Home() {
   const { providers } = useChat();
@@ -30,25 +31,7 @@ export default function Home() {
       <Providers isReady={isReady} />
 
       {/* How cited answers work */}
-      <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-        <SectionHead
-          label="Document Q&A"
-          title="How a cited answer is made"
-          text="Switch to LangChain mode, pick the RAG task and upload a file. Three steps run on the server."
-        />
-        <ol className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-rule-strong bg-rule-strong md:grid-cols-3">
-          {STEPS.map(({ n, Icon, title, text }) => (
-            <li key={n} className="bg-panel p-6">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-sm text-accent">{n}</span>
-                <Icon className="h-5 w-5 text-faint" strokeWidth={1.8} />
-              </div>
-              <h3 className="mt-6 font-display text-xl font-semibold text-ink">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-mute">{text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <HowItWorks />
 
       {/* Features */}
       <section className="border-t border-rule bg-panel/60">
