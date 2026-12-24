@@ -12,6 +12,7 @@ const usageService = require('../usage/usageService');
 const config = require('../../config/env');
 const langsmithService = require('../langsmith/langsmithService');
 const AgentState = require('./agentState');
+const classifier = require('./nodes/classifier');
 
 class GraphService {
   constructor() {
@@ -25,43 +26,7 @@ class GraphService {
    */
   buildWorkflow() {
     return new StateGraph(AgentState)
-      // 1. Classifier Node: Analyzes intent and determines task
-      .addNode('classifier', async (state) => {
-        const query = (state.input || '').toLowerCase();
-        let determinedTask = state.task;
-
-        // If explicit task wasn't specified, intelligently infer
-        if (!state.task || state.task === 'chat') {
-          if (
-            state.documentId ||
-            query.includes('document') ||
-            query.includes('uploaded file') ||
-            query.includes('according to the pdf')
-          ) {
-            determinedTask = 'rag';
-          } else if (
-            query.startsWith('summarize') ||
-            query.startsWith('summary of') ||
-            query.includes('give me a summary')
-          ) {
-            determinedTask = 'summary';
-          } else if (
-            query.includes('step by step') ||
-            query.includes('explain how') ||
-            query.includes('analyze') ||
-            query.includes('solve this')
-          ) {
-            determinedTask = 'reasoning';
-          } else {
-            determinedTask = 'chat';
-          }
-        }
-
-        return {
-          task: determinedTask,
-          steps: [{ node: 'classifier', task: determinedTask, timestamp: Date.now() }],
-        };
-      })
+      .addNode('classifier', classifier)
 
       // 2. Retriever Node: Retrieves document chunks from vector store when task is RAG
       .addNode('retriever', async (state) => {

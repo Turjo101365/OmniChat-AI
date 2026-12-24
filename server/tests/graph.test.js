@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 
 const { startApp, guest, api } = require('./helpers');
 const ModelFactory = require('../services/langchain/modelFactory');
+const { inferTask } = require('../services/langgraph/nodes/classifier');
 
 test('every turn of a conversation sends each message once', async (t) => {
   const app = await startApp();
@@ -36,4 +37,12 @@ test('every turn of a conversation sends each message once', async (t) => {
     ['first', 'answer 1', 'second', 'answer 2', 'third'],
   ]);
   assert.deepEqual(last.steps.map((s) => s.node), ['classifier', 'generator', 'refiner']);
+});
+
+test('a question without a chosen task gets the fitting one', () => {
+  assert.equal(inferTask('Summarize this article'), 'summary');
+  assert.equal(inferTask('Explain how DNS works'), 'reasoning');
+  assert.equal(inferTask('What does the uploaded file say?'), 'rag');
+  assert.equal(inferTask('Hello', 7), 'rag');
+  assert.equal(inferTask('Hello'), 'chat');
 });
