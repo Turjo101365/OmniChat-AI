@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import apiService from '../services/api';
 import { useAuth } from './AuthContext';
+import { useModels } from './useModels';
 
 const ChatContext = createContext(null);
 
@@ -10,10 +11,7 @@ export function ChatProvider({ children }) {
   const [currentConversationId, setCurrentConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
 
-  const [providers, setProviders] = useState([]);
-  const [selectedProvider, setSelectedProvider] = useState('openrouter');
-  const [selectedModel, setSelectedModel] = useState('liquid/lfm-2.5-2.6b:free');
-  const [availableModels, setAvailableModels] = useState([]);
+  const { selectedProvider, setSelectedProvider, selectedModel, setSelectedModel, ...models } = useModels();
 
   // LangChain Execution Mode & RAG State
   const [executionMode, setExecutionMode] = useState('direct'); // 'direct' | 'langchain'
@@ -23,44 +21,11 @@ export function ChatProvider({ children }) {
   const [uploadingDocument, setUploadingDocument] = useState(false);
 
   const [loading, setLoading] = useState(false);
-  const [modelsLoading, setModelsLoading] = useState(false);
   const [conversationsLoading, setConversationsLoading] = useState(false);
   const [error, setError] = useState(null);
   const streamAbort = useRef(null);
 
-  // 1. Fetch supported providers on mount
-  const fetchProviders = useCallback(async () => {
-    try {
-      const res = await apiService.getProviders();
-      if (res.success && res.data) {
-        setProviders(res.data);
-      }
-    } catch (err) {
-      console.error('Failed to fetch providers:', err.message);
-    }
-  }, []);
-
-  // 2. Fetch models when selectedProvider changes
-  const fetchModels = useCallback(async (provider) => {
-    setModelsLoading(true);
-    try {
-      const res = await apiService.getProviderModels(provider);
-      if (res.success && res.data) {
-        setAvailableModels(res.data);
-        const exists = res.data.some((m) => m.id === selectedModel);
-        if (!exists && res.data.length > 0) {
-          setSelectedModel(res.data[0].id);
-        }
-      }
-    } catch (err) {
-      console.warn(`Failed to fetch models for ${provider}:`, err.message);
-      setAvailableModels([]);
-    } finally {
-      setModelsLoading(false);
-    }
-  }, [selectedModel]);
-
-  // 3. Fetch conversation list
+  // Fetch conversation list
   const fetchConversations = useCallback(async () => {
     setConversationsLoading(true);
     try {
@@ -75,7 +40,7 @@ export function ChatProvider({ children }) {
     }
   }, []);
 
-  // 4. Fetch uploaded documents
+  // Fetch uploaded documents
   const fetchDocuments = useCallback(async () => {
     try {
       const res = await apiService.getDocuments(currentConversationId);
@@ -90,7 +55,7 @@ export function ChatProvider({ children }) {
     }
   }, [currentConversationId, activeDocument]);
 
-  // 5. Load messages for specific conversation
+  // Load messages for specific conversation
   const loadMessages = useCallback(async (convId) => {
     if (!convId) {
       setMessages([]);
@@ -105,11 +70,6 @@ export function ChatProvider({ children }) {
       setError(err.message);
     }
   }, []);
-
-  // Initial load
-  useEffect(() => {
-    fetchProviders();
-  }, [fetchProviders]);
 
   // A user's own chats and documents, loaded again whenever the account changes
   useEffect(() => {
@@ -126,11 +86,6 @@ export function ChatProvider({ children }) {
     setDocuments([]);
     setActiveDocument(null);
   }, [user?.id]);
-
-  // Update models when provider changes
-  useEffect(() => {
-    fetchModels(selectedProvider);
-  }, [selectedProvider, fetchModels]);
 
   // Select a conversation from sidebar
   const selectConversation = useCallback(
@@ -399,17 +354,15 @@ export function ChatProvider({ children }) {
         conversations,
         currentConversationId,
         messages,
-        providers,
+        ...models,
         selectedProvider,
         selectedModel,
-        availableModels,
         executionMode,
         selectedTask,
         documents,
         activeDocument,
         uploadingDocument,
         loading,
-        modelsLoading,
         conversationsLoading,
         error,
         setSelectedProvider,
