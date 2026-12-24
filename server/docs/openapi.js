@@ -119,6 +119,10 @@ const spec = {
       parameters: [idParam('id', 'Conversation id')],
       get: op('Conversations', 'Messages of a conversation'),
     },
+    '/api/conversations/{id}/messages/{messageId}': {
+      parameters: [idParam('id', 'Conversation id'), idParam('messageId', 'Message id')],
+      delete: op('Conversations', 'Delete one message of a conversation'),
+    },
     '/api/conversations/{id}/export': {
       parameters: [idParam('id', 'Conversation id')],
       get: op('Conversations', 'Download a conversation with its sources and citation checks', {

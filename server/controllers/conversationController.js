@@ -1,5 +1,6 @@
 const conversationService = require('../services/conversationService');
-const { ownedConversation } = require('../utils/access');
+const Message = require('../models/Message');
+const { ownedConversation, notFound } = require('../utils/access');
 const { toJson, toMarkdown, safeFilename } = require('../utils/exportConversation');
 
 class ConversationController {
@@ -88,6 +89,18 @@ class ConversationController {
         success: true,
         data: messages,
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async deleteMessage(req, res, next) {
+    try {
+      const id = parseInt(req.params.id, 10);
+      await ownedConversation(id, req.user.id);
+      const messageId = parseInt(req.params.messageId, 10);
+      if (!messageId || !(await Message.delete(messageId, id))) throw notFound('Message');
+      res.status(200).json({ success: true });
     } catch (error) {
       next(error);
     }

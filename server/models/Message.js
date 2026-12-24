@@ -60,6 +60,11 @@ class Message {
     );
     return rows.reverse();
   }
+
+  static async delete(id, conversationId) {
+    const result = await db.query('DELETE FROM messages WHERE id = ? AND conversation_id = ?', [id, conversationId]);
+    return result.affectedRows > 0;
+  }
 }
 
 module.exports = Message;
