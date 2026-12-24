@@ -16,8 +16,10 @@ const langsmithService = require('../langsmith/langsmithService');
 
 // Define State Schema for the Agent Graph
 const AgentState = Annotation.Root({
+  // The graph remembers its state between turns, but every turn brings the whole conversation from
+  // the database, so the messages are replaced and the steps start again.
   messages: Annotation({
-    reducer: (x, y) => x.concat(y),
+    reducer: (x, y) => y ?? x,
     default: () => [],
   }),
   input: Annotation({
@@ -65,7 +67,7 @@ const AgentState = Annotation.Root({
     default: () => '',
   }),
   steps: Annotation({
-    reducer: (x, y) => x.concat(y),
+    reducer: (x, y) => (y === null ? [] : x.concat(y)),
     default: () => [],
   }),
   tokenUsage: Annotation({
@@ -318,6 +320,7 @@ class GraphService {
     // 5. Invoke LangGraph
     const initialState = {
       messages: history,
+      steps: null,
       input: message.trim(),
       task,
       documentId: documentId ? parseInt(documentId, 10) : null,

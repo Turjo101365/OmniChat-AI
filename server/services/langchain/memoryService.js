@@ -3,12 +3,14 @@ const Message = require('../../models/Message');
 
 class MemoryService {
   /**
-   * Retrieves conversation history from MySQL and converts to LangChain message instances
+   * Retrieves conversation history from MySQL and converts to LangChain message instances.
+   * A question is saved before it is answered and goes to the model separately, so it is left out here.
    */
   static async getConversationHistory(conversationId, limit = 20) {
     if (!conversationId) return [];
 
     const dbMessages = await Message.findByConversationId(conversationId);
+    if (dbMessages.at(-1)?.role === 'user') dbMessages.pop();
     // Slice to limit recent messages to avoid context overflow
     const recent = dbMessages.slice(-limit);
 
