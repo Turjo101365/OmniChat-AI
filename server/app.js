@@ -5,6 +5,7 @@ const fs = require('fs');
 const rateLimit = require('express-rate-limit');
 const config = require('./config/env');
 const db = require('./config/database');
+const { refuseUnknownOrigins } = require('./config/origins');
 
 // Import routes
 const chatRoutes = require('./routes/chatRoutes');
@@ -25,24 +26,12 @@ const app = express();
 // Behind Render's (or any) reverse proxy, so rate limits see the visitor's IP
 app.set('trust proxy', parseInt(process.env.TRUST_PROXY || '1', 10));
 
-// CORS configuration
-const allowedOrigins = [
-  config.clientUrl,
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://localhost:3000',
-  'http://127.0.0.1:5173',
-];
-
+// Only the app's own sites may call the API from a browser
+app.use('/api', refuseUnknownOrigins);
 app.use(
+  '/api',
   cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (e.g., mobile apps, curl, server-to-server)
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(null, true); // Permissive in local dev
-    },
+    origin: true, // refuseUnknownOrigins has already turned other websites away
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
@@ -81,13 +70,7 @@ app.use('/api/chat', chatLimiter);
 
 // Health check endpoint
 app.get('/api/health', async (req, res) => {
-  let dbStatus = 'disconnected';
-  try {
-    await db.query('SELECT 1');
-    dbStatus = 'connected';
-  } catch (err) {
-    dbStatus = `error: ${err.message}`;
-  }
+  const dbStatus = await db.status();
 
   res.status(200).json({
     status: 'ok',

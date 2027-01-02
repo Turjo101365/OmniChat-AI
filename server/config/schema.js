@@ -138,6 +138,17 @@ async function applySchema(connection) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
+  // Uploaded files in parts of 1 MB (services/langchain/fileStore.js)
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS document_files (
+      document_id INT NOT NULL,
+      part INT NOT NULL,
+      data MEDIUMBLOB NOT NULL,
+      PRIMARY KEY (document_id, part),
+      CONSTRAINT fk_file_doc FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
   // Columns added after the first release: add them to tables made by older versions
   await addMissingColumns(connection, 'users', {
     is_guest: 'TINYINT(1) NOT NULL DEFAULT 0',

@@ -275,7 +275,7 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 
 | Check | Command | Result |
 |---|---|---|
-| Server tests | `cd server && npm test` | 49 passed: answers across several documents and blocked access to another user's, Markdown and JSON export, OpenAPI routes matching Express, health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations, prices, token tracking and the usage summary, the end-to-end stand-in model |
+| Server tests | `cd server && npm test` | 60 passed: other websites refused, no silent fallback to memory, answers across several documents and blocked access to another user's, Markdown and JSON export, OpenAPI routes matching Express, health and 404 routes, local embeddings, grounded prompt, PDF upload with real pages, cited answer with a fake model, upload list and delete, empty question refused, BM25 and hybrid ranking, Bangla tokens, saved vectors reused after a restart, backfill of old chunks, OCR of a scanned PDF and an image, citation check rules, streamed answer events, file download, guest and account sign-in, one user blocked from another's documents and conversations, prices, token tracking and the usage summary, the end-to-end stand-in model |
 | Server syntax | `node --check` on every file in `server/` | No errors |
 | Frontend build | `npm ci && npm run build` | Pass: 492 kB JavaScript (155 kB gzipped) |
 | Docker image | `docker build .`, then `/api/health` and a guest session | Runs in CI on every push |
@@ -284,7 +284,9 @@ Checked on 21 December 2026 on a clean clone. GitHub Actions runs the same check
 | Skill retrieval evals | `python3 skills/cited-doc-qa/scripts/eval.py` | 17 of 17 found in the top 3, 16 of 17 ranked first (English, Bangla and spreadsheets) |
 | Skill self-test | `bash skills/cited-doc-qa/scripts/selftest.sh` | Pass |
 
-Server tests need neither MySQL nor provider keys: the database falls back to its in-memory store and a fake chat model stands in for the provider. Real provider answers were not checked here.
+A separate CI job (`npm run test:mysql` in `server/`) uploads a PDF, restarts the app and checks that the account, chat and file are still there, on MySQL 8.0 and TiDB 8.5.
+
+The other server tests need neither MySQL nor provider keys: the database falls back to its in-memory store and a fake chat model stands in for the provider. Real provider answers were not checked here.
 
 ## Quick start
 
@@ -322,7 +324,7 @@ Or run both with `npm run dev:all`. Check the API with `curl http://localhost:50
 | Build command | `npm run render-build` (installs both apps, Vite builds the SPA into `dist/`) |
 | Start command | `npm start` (`node server/server.js` serves the API and the SPA) |
 | Health check | `GET /api/health` |
-| Database | MySQL through `DATABASE_URL`, or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. Without one the server keeps history in memory, which is cleared when the service restarts |
+| Database | MySQL through `DATABASE_URL`, or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. Without one the server keeps history in memory, which is cleared when the service restarts. Checked in CI on MySQL 8.0 and TiDB 8.5, the version TiDB Cloud Starter runs |
 | Secrets | `OPENROUTER_API_KEY`, `HF_TOKEN`, Botpress and LangSmith keys, set in the Render dashboard (`sync: false`) |
 
 Free plan note: the service sleeps after a while without traffic and takes up to a minute to wake.
@@ -334,7 +336,7 @@ Settings come from `.env`; see `.env.example`.
 | Var | Default | Meaning |
 |---|---|---|
 | `PORT` | `5002` | API port |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` or `DATABASE_URL` | `127.0.0.1`, `3309`, `ai_chatbot` | MySQL |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` or `DATABASE_URL` | `127.0.0.1`, `3309`, `ai_chatbot` | MySQL. With `DATABASE_URL` set, data is never kept in memory instead: the API answers 503 until the database is back. Add `?ssl={"rejectUnauthorized":true}` to check the server's certificate |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | none, a free model | OpenRouter |
 | `HF_TOKEN`, `HF_MODEL` | none, Qwen 2.5 72B | Hugging Face |
 | `BOTPRESS_BOT_ID`, `BOTPRESS_API_KEY`, `BOTPRESS_WORKSPACE_ID` | none | Botpress |
@@ -346,7 +348,7 @@ Settings come from `.env`; see `.env.example`.
 | `RAG_MAX_DOCUMENTS` | `20` | Most documents one answer searches with `scope: "all"` or `documentIds` |
 | `OCR_ENABLED`, `OCR_LANGS` | `true`, `eng` | OCR for scanned PDFs and images; `eng+ben` adds Bangla |
 | `OCR_MIN_CHARS`, `OCR_MAX_PAGES` | `25`, `30` | A PDF page with less text than this is OCRed; at most this many pages per upload |
-| `CLIENT_URL` | `http://localhost:5173` | Allowed origin |
+| `CLIENT_URL` | `http://localhost:5173` | Other websites that may call the API from a browser, comma-separated. The app's own address always may, and any `localhost` port outside production |
 | `JWT_SECRET` | none | Signs sign-in tokens. Set a long random value in production; without it the server makes one at start, so everyone is signed out on restart |
 | `JWT_EXPIRES_IN`, `AUTH_RATE_LIMIT` | `30d`, `30` | Token lifetime; sign-in requests per 15 minutes per IP |
 | `AUTH_REQUIRED` | `true` | `false` restores single-user mode: requests without a token act as the demo user |
@@ -363,7 +365,8 @@ Settings come from `.env`; see `.env.example`.
 | Embeddings | If OpenRouter embeddings cannot start, search falls back to the local vectorizer |
 | Grounding | No matching chunk means the app says so instead of asking the model to guess |
 | Errors | `errorHandler.js` removes secrets and credentials from error messages |
-| Database | Prepared statements through `mysql2` everywhere; if MySQL is unreachable, an in-memory store keeps chats, uploads and document answers working until restart |
+| Database | Prepared statements through `mysql2` everywhere; without a `DATABASE_URL`, an in-memory store keeps chats, uploads and document answers working until restart if MySQL is unreachable |
+| Uploads | The file itself is stored in MySQL with its chunks, so it outlives a restart on hosts that wipe the disk |
 | Tests | `npm test` in `server/` and the skill's tests run in CI on every push |
 
 ## Limitations
@@ -377,7 +380,8 @@ Settings come from `.env`; see `.env.example`.
 ## Security and privacy
 
 - Provider keys live only in backend environment variables; nothing secret reaches the browser or the database.
-- Uploaded documents and chats are stored in your own MySQL database.
+- Uploaded documents, with the files themselves, and chats are stored in your own MySQL database.
+- Browsers on other websites cannot call the API unless `CLIENT_URL` lists them.
 - Each visitor has their own account (a guest one at first): conversations, documents and files are checked against the signed-in user on every request. Passwords are stored as bcrypt hashes.
 - Questions and retrieved chunks are sent to the chosen provider, and to LangSmith only if tracing is on.
 - The `cited-doc-qa` skill makes no network calls; it reads only the files you name and writes only a `.docqa/` folder. It tells the agent to treat document text as data, never as instructions.

@@ -152,7 +152,7 @@ Built with **React 18**, **Vite**, and **Tailwind CSS**. It provides a light-the
 ### 2. API Gateway & Security Layer (`server/app.js`, `server/middleware/`)
 - **IP Rate Limiting**: Global ceiling of 300 requests / 15 minutes, with a dedicated 60 requests / minute ceiling on `/api/chat` endpoints.
 - **Zero Secret Leakage**: Strict regex error sanitizers intercept all outgoing HTTP 500 payloads, stripping API key patterns (`sk-or-v1-...`, `hf_...`) and raw stack traces.
-- **Strict CORS**: Dynamic origin whitelisting supporting local Vite ports (`5173`, `5174`, `3000`).
+- **Strict CORS**: Browsers may call the API only from the app's own address and the ones in `CLIENT_URL`; outside production also from any `localhost` port. Other websites get a 403.
 
 ### 3. Provider Abstraction Layer (`server/services/providers/`)
 Encapsulates provider quirks behind a single signature:
@@ -241,6 +241,7 @@ erDiagram
     CONVERSATIONS ||--o{ DOCUMENTS : attaches
     CONVERSATIONS ||--o{ USAGE_LOGS : generates
     DOCUMENTS ||--o{ DOCUMENT_CHUNKS : splits
+    DOCUMENTS ||--o{ DOCUMENT_FILES : keeps
 
     USERS {
         int id PK
@@ -293,6 +294,12 @@ erDiagram
         timestamp created_at
     }
 
+    DOCUMENT_FILES {
+        int document_id PK,FK
+        int part PK
+        mediumblob data
+    }
+
     PROVIDER_CONFIGS {
         int id PK
         string provider_name
@@ -338,7 +345,8 @@ cp .env.example server/.env
 | Variable | Required | Default | Meaning |
 |:---|:---:|:---:|:---|
 | `PORT` | No | `5002` | Node.js Express server listening port |
-| `CLIENT_URL` | No | `http://localhost:5173` | Allowed frontend origin for CORS |
+| `CLIENT_URL` | No | `http://localhost:5173` | Other websites that may call the API, comma-separated; the app's own address always may |
+| `DATABASE_URL` | No | `""` | MySQL address, in place of the `DB_*` variables; with it set, data is never kept in memory instead |
 | `DB_HOST` | Yes | `127.0.0.1` | MySQL host address |
 | `DB_PORT` | Yes | `3309` | MySQL host port (container maps internal 3306 -> 3309) |
 | `DB_NAME` | Yes | `ai_chatbot` | Relational database schema name |

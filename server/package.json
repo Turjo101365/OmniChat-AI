@@ -1,12 +1,13 @@
 {
   "name": "ai-chatbot-server",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Production Node.js Express backend for Multi-Provider AI Chatbot",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --test --test-concurrency=1 tests/*.test.js"
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "test:mysql": "node --test tests/mysql/*.test.js"
   },
   "dependencies": {
     "@botpress/client": "^2.5.0",
