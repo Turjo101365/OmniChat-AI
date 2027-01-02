@@ -12,7 +12,10 @@ let app;
 test.before(async () => {
   app = await startApp();
 });
-test.after(() => app.close());
+test.after(async () => {
+  await db.getPool().end(); // stops the timer that closes idle connections
+  await app.close();
+});
 
 test('the API answers 503 instead of saving to memory', async () => {
   const res = await fetch(`${app.base}/api/auth/guest`, { method: 'POST' });

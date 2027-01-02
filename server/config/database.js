@@ -15,15 +15,17 @@ function getPool() {
       database: config.db.name,
       waitForConnections: true,
       connectionLimit: config.db.connectionLimit,
-      // Hosted databases cut idle connections, so close them first
-      maxIdle: Math.floor(config.db.connectionLimit / 2),
-      idleTimeout: 60000,
       queueLimit: 0,
       enableKeepAlive: true,
       keepAliveInitialDelay: 0,
     };
     if (config.db.ssl) {
       poolConfig.ssl = config.db.ssl;
+    }
+    if (config.db.required) {
+      // Hosted databases cut idle connections, so close them first
+      poolConfig.maxIdle = Math.floor(config.db.connectionLimit / 2);
+      poolConfig.idleTimeout = 60000;
     }
     pool = mysql.createPool(poolConfig);
   }

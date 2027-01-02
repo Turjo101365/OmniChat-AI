@@ -37,7 +37,8 @@ if (dbUrl) {
     dbConfig.host = parsed.hostname;
     if (parsed.port) dbConfig.port = parseInt(parsed.port, 10);
     if (parsed.username) dbConfig.user = decodeURIComponent(parsed.username);
-    if (parsed.password) dbConfig.password = decodeURIComponent(parsed.password);
+    // Not the default password of docker-compose.yml when the address has none
+    dbConfig.password = decodeURIComponent(parsed.password) || process.env.DB_PASSWORD || '';
     if (parsed.pathname) dbConfig.name = parsed.pathname.replace(/^\//, '');
     if (
       parsed.searchParams.get('ssl') ||
