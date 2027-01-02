@@ -5,6 +5,7 @@ const { RecursiveCharacterTextSplitter } = require('@langchain/textsplitters');
 const db = require('../../config/database');
 const EmbeddingService = require('./embeddingService');
 const ocrService = require('./ocrService');
+const fileStore = require('./fileStore');
 
 const IMAGE_MIME = /^image\/(png|jpe?g|webp|bmp)$/;
 
@@ -101,6 +102,33 @@ class DocumentService {
     );
     const documentId = docResult.insertId;
 
+    try {
+      const result = await DocumentService.saveContents({ documentId, filePath, rawChunks, originalFilename, ocrPages });
+      // The file is in the database now. Without one, the copy on disk is the only one.
+      if (result.fileSaved) fs.rmSync(filePath, { force: true });
+      return {
+        documentId,
+        filename,
+        originalFilename,
+        chunkCount: rawChunks.length,
+        totalLength: extractedText.length,
+        pageCount: pageTexts.length,
+        ocrPages,
+        embeddingModel: result.embeddingModel,
+      };
+    } catch (err) {
+      // Half a document would give half answers, so take it out again
+      await db.query('DELETE FROM documents WHERE id = ?', [documentId]).catch(() => {});
+      throw err;
+    }
+  }
+
+  /**
+   * Saves the file itself, then its chunks with their vectors
+   */
+  static async saveContents({ documentId, filePath, rawChunks, originalFilename, ocrPages }) {
+    const fileSaved = await fileStore.save(documentId, fs.readFileSync(filePath));
+
     // 4. Embed every chunk once and store the vectors with the chunks, so a
     //    restart does not have to embed the document again
     const embeddings = EmbeddingService.createEmbeddingModel();
@@ -109,7 +137,6 @@ class DocumentService {
 
     // 5. Save Chunks with accurate Page references in MySQL
     const ocrSet = new Set(ocrPages);
-    const chunkRecords = [];
     for (let i = 0; i < rawChunks.length; i++) {
       const chunkText = rawChunks[i].text;
       const pageNumber = rawChunks[i].page;
@@ -128,26 +155,19 @@ class DocumentService {
          VALUES (?, ?, ?, ?, ?, ?)`,
         [documentId, i, chunkText, JSON.stringify(meta), JSON.stringify(vectors[i]), embeddingModel]
       );
-
-      chunkRecords.push({
-        id: i,
-        documentId,
-        chunkIndex: i,
-        content: chunkText,
-        metadata: meta,
-      });
     }
 
-    return {
-      documentId,
-      filename,
-      originalFilename,
-      chunkCount: chunkRecords.length,
-      totalLength: extractedText.length,
-      pageCount: pageTexts.length,
-      ocrPages,
-      embeddingModel,
-    };
+    return { fileSaved, embeddingModel };
+  }
+
+  /**
+   * The uploaded file as a Buffer, or null when it is gone. Files uploaded
+   * before 1.2.0, or without a database, are on disk.
+   */
+  static async readFile(doc) {
+    const stored = await fileStore.read(doc.id);
+    if (stored) return stored;
+    return doc.file_path && fs.existsSync(doc.file_path) ? fs.readFileSync(doc.file_path) : null;
   }
 
   /**

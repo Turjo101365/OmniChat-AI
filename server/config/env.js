@@ -17,6 +17,20 @@ const dbConfig = {
 
 // Support cloud database URL (e.g. Aiven, Railway, TiDB, Render managed databases)
 const dbUrl = process.env.DATABASE_URL || process.env.MYSQL_URL;
+// With a database address set, data goes there or nowhere: never silently to memory
+dbConfig.required = Boolean(dbUrl);
+
+// Certificates are checked when the address asks for it, as in TiDB Cloud's
+// ?ssl={"rejectUnauthorized":true}. Other hosts use their own CA, so it is not the default.
+function wantsVerifiedTls(params) {
+  if (/^verify[-_]/i.test(params.get('ssl-mode') || params.get('sslmode') || '')) return true;
+  try {
+    return JSON.parse(params.get('ssl')).rejectUnauthorized === true;
+  } catch (e) {
+    return false;
+  }
+}
+
 if (dbUrl) {
   try {
     const parsed = new URL(dbUrl);
@@ -31,10 +45,10 @@ if (dbUrl) {
       parsed.searchParams.get('sslmode') ||
       process.env.NODE_ENV === 'production'
     ) {
-      dbConfig.ssl = { rejectUnauthorized: false };
+      dbConfig.ssl = { rejectUnauthorized: wantsVerifiedTls(parsed.searchParams) };
     }
   } catch (err) {
-    console.warn('[Env] Failed to parse DATABASE_URL, falling back to DB_* variables:', err.message);
+    console.warn('[Env] DATABASE_URL is not a valid address, using the DB_* variables:', err.code || err.name);
   }
 }
 
@@ -48,10 +62,17 @@ if (
   dbConfig.ssl = { rejectUnauthorized: false };
 }
 
+// Websites that may call the API, comma-separated, without a trailing slash
+const clientUrls = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((url) => url.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '5002', 10),
-  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  clientUrl: clientUrls[0],
+  clientUrls,
 
   db: dbConfig,
 

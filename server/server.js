@@ -8,10 +8,7 @@ async function startServer() {
   try {
     console.log('[Server] Connecting to database and verifying schema...');
     try {
-      const dbReady = await db.initializeDatabase();
-      if (dbReady) {
-        console.log('[Server] Database initialized successfully.');
-      }
+      await db.initializeDatabase();
     } catch (dbErr) {
       console.warn('[Server Warning] Database initialization deferred:', dbErr.message);
     }
@@ -20,8 +17,7 @@ async function startServer() {
     const server = app.listen(PORT, () => {
       console.log(`\n🚀 Multi-Provider AI Chatbot Backend running!`);
       console.log(`👉 API Base URL: http://localhost:${PORT}/api`);
-      console.log(`👉 Health Check: http://localhost:${PORT}/api/health`);
-      console.log(`👉 Connected to MySQL: ${config.db.host}:${config.db.port}/${config.db.name}\n`);
+      console.log(`👉 Health Check: http://localhost:${PORT}/api/health\n`);
     });
 
     // Graceful shutdown

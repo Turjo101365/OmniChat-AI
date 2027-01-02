@@ -12,6 +12,8 @@ services:
         value: production
       - key: CLIENT_URL
         value: https://omnichat-ai-s56a.onrender.com
+      - key: JWT_SECRET
+        generateValue: true
       - key: OPENROUTER_API_KEY
         sync: false
       - key: HF_TOKEN
@@ -28,6 +30,7 @@ services:
         value: "OmniChat AI"
       - key: LANGSMITH_API_KEY
         sync: false
+      # A MySQL address. Without one, everything is kept in memory and lost on restart
       - key: DATABASE_URL
         sync: false
       - key: DB_HOST

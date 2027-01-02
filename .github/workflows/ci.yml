@@ -52,6 +52,40 @@ jobs:
       - name: Tests (in-memory database, fake model)
         run: npm test
 
+  database:
+    name: Restart test on ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: MySQL 8.0 over TLS
+            run: docker run -d --name db -p 3306:3306 -e MYSQL_ROOT_PASSWORD=ci mysql:8.0
+            url: mysql://root:ci@127.0.0.1:3306/omnichat?ssl=true
+          - name: TiDB 8.5
+            run: docker run -d --name db -p 3306:4000 pingcap/tidb:v8.5.3
+            url: mysql://root@127.0.0.1:3306/omnichat
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Start the database
+        run: ${{ matrix.run }}
+      - name: Accounts, chats and files survive a restart
+        run: npm run test:mysql
+        env:
+          DATABASE_URL: ${{ matrix.url }}
+      - name: Database logs
+        if: failure()
+        run: docker logs --tail 100 db
+
   frontend:
     name: Frontend build
     runs-on: ubuntu-latest

@@ -55,6 +55,10 @@ function executeMemoryQuery(sql, params = []) {
     return { insertId: id, affectedRows: 1 };
   }
 
+  // Files would fill the memory, so without MySQL they stay on disk
+  if (upper.startsWith('INSERT INTO DOCUMENT_FILES')) return { affectedRows: 0 };
+  if (upper.includes('FROM DOCUMENT_FILES')) return [];
+
   if (upper.startsWith('INSERT INTO DOCUMENT_CHUNKS')) {
     const id = autoIncrement.document_chunks++;
     const [documentId, chunkIndex, content, metadata, embedding = null, embeddingModel = null] = params;

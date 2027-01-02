@@ -132,6 +132,7 @@ class LangChainController {
         data: processed,
       });
     } catch (error) {
+      if (req.file) fs.rm(req.file.path, { force: true }, () => {});
       next(error);
     }
   }
@@ -230,8 +231,12 @@ class LangChainController {
     try {
       const id = parseInt(req.params.id, 10);
       const doc = await ownedDocument(id, req.user.id);
-      if (!doc.file_path || !fs.existsSync(doc.file_path)) {
-        return res.status(404).json({ success: false, error: 'Document file not found.' });
+      const file = await DocumentService.readFile(doc);
+      if (!file) {
+        return res.status(404).json({
+          success: false,
+          error: 'The original file is no longer on the server. Upload it again to open it.',
+        });
       }
       res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');
       res.setHeader(
@@ -240,7 +245,7 @@ class LangChainController {
       );
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'private, max-age=300');
-      fs.createReadStream(doc.file_path).on('error', next).pipe(res);
+      res.send(file);
     } catch (error) {
       next(error);
     }

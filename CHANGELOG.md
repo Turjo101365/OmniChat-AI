@@ -4,7 +4,11 @@ All notable changes to OmniChat AI. The `cited-doc-qa` skill has its own [change
 
 ## Unreleased
 
+## 1.2.0 (2 January 2027)
+
 ### Added
+- Uploaded files are stored in MySQL (`document_files`), so they outlive a restart on hosts that wipe the disk. Files uploaded earlier are still read from `server/uploads`. Without a database, uploads stay on disk as before.
+- CI checks on MySQL 8.0 and TiDB 8.5 that accounts, chats and files survive a restart (`npm run test:mysql` in `server/`).
 - Answers across documents: `scope: "all"` or `documentIds: [..]` on `/api/langchain/rag/query`, `/rag/stream` and `/chat` (task `rag`) ranks the chunks of every chosen document as one pool; other users' ids answer 404. `RAG_MAX_DOCUMENTS` caps the pool (default 20).
 - Conversation export: `GET /api/conversations/{id}/export?format=md|json` with each answer's numbered sources and citation check.
 - OpenAPI 3.1 description at `/api/openapi.json` and a Swagger page at `/api/docs`; a test checks it lists exactly the routes Express serves.
@@ -23,10 +27,21 @@ All notable changes to OmniChat AI. The `cited-doc-qa` skill has its own [change
 - OCR with Tesseract (tesseract.js, offline language data from npm): scanned PDF pages and PNG, JPG, WEBP and BMP uploads become searchable, with the page marked as OCR. `OCR_ENABLED`, `OCR_LANGS` (`eng`, `eng+ben`), `OCR_MIN_CHARS`, `OCR_MAX_PAGES`.
 
 ### Changed
+- With `DATABASE_URL` set, data is never kept in memory instead: the API answers 503 while the database cannot be reached, and the server keeps trying to connect.
+- `/api/health` says `in-memory` when there is no database, where it used to say `connected`.
+- `CLIENT_URL` takes several addresses, comma-separated.
+- `render.yaml` has Render generate `JWT_SECRET`, so a restart signs nobody out.
 - The database falls back to memory only when MySQL cannot be reached; a failing query is now an error instead of being written to memory.
 - Rate limits read the visitor's IP behind a proxy (`TRUST_PROXY`).
 - The document prompt numbers its sources and asks the model to cite them like [1]; chunks from one page share a number.
 - The local vectorizer now reads letters in any script, so Bangla text gets real vectors (model id `local-hash-384-v2`).
+
+### Fixed
+- An upload that fails halfway no longer leaves part of a document, or its file, behind.
+
+### Security
+- Browsers on other websites can no longer call the API: only the app's own address and those in `CLIENT_URL` can, and `localhost` outside production. Every website could before.
+- `DATABASE_URL` can ask for the server's certificate to be checked, with `?ssl={"rejectUnauthorized":true}`.
 
 ## 1.1.0 (21 December 2026)
 
